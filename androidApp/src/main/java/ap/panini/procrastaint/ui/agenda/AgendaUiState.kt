@@ -9,6 +9,8 @@ import ap.panini.procrastaint.util.Date
 @Immutable
 data class AgendaUiState(
     val focusedDate: Long = Date.getTodayStart(),
+    /** First day shown in the feed; earlier than today only after the user opens past days. */
+    val earliestDate: Long = Date.getTodayStart(),
     val isMonthExpanded: Boolean = false,
     val overdueTasks: List<TaskSingle> = emptyList(),
     val scheduledTasksByDate: Map<Long, List<TaskSingle>> = emptyMap(),

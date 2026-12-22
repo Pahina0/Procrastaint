@@ -302,6 +302,83 @@ class AgendaViewModelTest {
     }
 
     @Test
+    fun testSelectingPastDayOpensHistoryAndLoadsIt() = runTest {
+        val todayStart = getStartOfDay(1_700_000_000_000L)
+        val pastDay = getStartOfDay(todayStart - 10L * 86400000L)
+        val pastTask = createTask(id = 1L, title = "Done last week", eventTime = pastDay + 3600000L)
+        fakeTaskRepository.scheduledTasksProvider = { from, to ->
+            listOf(pastTask).filter { it.currentEventTime in from..(to ?: Long.MAX_VALUE) }
+        }
+        val viewModel = AgendaViewModel(
+            taskRepository = fakeTaskRepository,
+            preferenceRepository = fakePreferenceRepository,
+            todayStartProvider = { todayStart }
+        )
+        createdViewModels.add(viewModel)
+        assertEquals(todayStart, viewModel.uiState.value.earliestDate)
+
+        viewModel.selectDate(pastDay + 5000L)
+
+        assertEquals(pastDay, viewModel.uiState.value.earliestDate)
+        assertTrue(fakeTaskRepository.getTasksCalls.any { it.covers(pastDay) && it.covers(todayStart) })
+        assertEquals(listOf("Done last week"), viewModel.uiState.value.scheduledTasksByDate[pastDay]?.map { it.title })
+    }
+
+    @Test
+    fun testSelectingFutureDayKeepsHistoryClosed() = runTest {
+        val todayStart = getStartOfDay(1_700_000_000_000L)
+        val viewModel = AgendaViewModel(
+            taskRepository = fakeTaskRepository,
+            preferenceRepository = fakePreferenceRepository,
+            todayStartProvider = { todayStart }
+        )
+        createdViewModels.add(viewModel)
+
+        viewModel.selectDate(todayStart + 3L * 86400000L)
+
+        assertEquals(todayStart, viewModel.uiState.value.earliestDate)
+    }
+
+    @Test
+    fun testBrowsingToPastDateDoesNotOpenHistory() = runTest {
+        val todayStart = getStartOfDay(1_700_000_000_000L)
+        val viewModel = AgendaViewModel(
+            taskRepository = fakeTaskRepository,
+            preferenceRepository = fakePreferenceRepository,
+            todayStartProvider = { todayStart }
+        )
+        createdViewModels.add(viewModel)
+
+        // Scroll-sync and month paging go through setFocusedDate, which only moves focus.
+        viewModel.setFocusedDate(todayStart - 40L * 86400000L)
+
+        assertEquals(todayStart, viewModel.uiState.value.earliestDate)
+    }
+
+    @Test
+    fun testShowEarlierDaysStepsBackAWeekAndScrollToTodayResets() = runTest {
+        val todayStart = getStartOfDay(1_700_000_000_000L)
+        val viewModel = AgendaViewModel(
+            taskRepository = fakeTaskRepository,
+            preferenceRepository = fakePreferenceRepository,
+            todayStartProvider = { todayStart }
+        )
+        createdViewModels.add(viewModel)
+        val weekAgo = getStartOfDay(todayStart - 7L * 86400000L)
+
+        viewModel.showEarlierDays()
+        assertEquals(weekAgo, viewModel.uiState.value.earliestDate)
+        assertTrue(fakeTaskRepository.getTasksCalls.any { it.covers(weekAgo) })
+
+        viewModel.showEarlierDays()
+        assertEquals(getStartOfDay(weekAgo - 7L * 86400000L), viewModel.uiState.value.earliestDate)
+
+        viewModel.scrollToToday()
+        assertEquals(todayStart, viewModel.uiState.value.earliestDate)
+        assertEquals(todayStart, viewModel.uiState.value.focusedDate)
+    }
+
+    @Test
     fun testFarAwayMonthIsQueriedOnItsOwn() = runTest {
         val todayStart = getStartOfDay(1_700_000_000_000L)
         val farFocus = todayStart - 730L * 86400000L

@@ -4,13 +4,16 @@ import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.collectIsDraggedAsState
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
@@ -19,6 +22,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.CheckCircleOutline
 import androidx.compose.material.icons.outlined.ExpandLess
 import androidx.compose.material.icons.outlined.ExpandMore
+import androidx.compose.material.icons.outlined.History
 import androidx.compose.material3.Badge
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
@@ -31,11 +35,14 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
@@ -72,6 +79,7 @@ private val EmptyTextVerticalPadding = 12.dp
 private const val DefaultAgendaWindowWeeks = 8
 private const val DaysInWeek = 7
 private val GroupEdgePadding = 4.dp
+private val ShowEarlierVerticalPadding = 4.dp
 
 sealed interface AgendaDayItem {
     val sortKey: Long
@@ -136,7 +144,9 @@ fun AgendaFeed(
     onMoveAllOverdueToToday: (() -> Unit)? = null,
     isFilterActive: Boolean = false,
     onFocusedDateChange: ((Long) -> Unit)? = null,
-    scrollToTodayEvent: SharedFlow<Long>? = null
+    scrollToTodayEvent: SharedFlow<Long>? = null,
+    earliestDate: Long = Date.getTodayStart(),
+    onShowEarlier: (() -> Unit)? = null
 ) {
     val context = LocalContext.current
     val handleEventClick: (ExternalCalendarEvent) -> Unit = onEventClick ?: { event ->
@@ -149,14 +159,16 @@ fun AgendaFeed(
         externalEventsByDate,
         today,
         focusedDate,
-        isFilterActive
+        isFilterActive,
+        earliestDate
     ) {
         computeAgendaDates(
             todayStart = today,
             focusedDate = focusedDate,
             taskDates = scheduledTasksByDate.keys,
             eventDates = externalEventsByDate.keys,
-            isFilterActive = isFilterActive
+            isFilterActive = isFilterActive,
+            earliestDate = earliestDate
         )
     }
 
@@ -167,55 +179,44 @@ fun AgendaFeed(
             modifier = modifier.fillMaxSize()
         )
     } else {
-        val listState = rememberLazyListState()
+        // The "Show earlier days" row sits above everything, scrolled out of view by default.
+        val showEarlierRow = !isFilterActive && onShowEarlier != null
+        val leadingCount = if (showEarlierRow) 1 else 0
+
+        val listState = rememberLazyListState(initialFirstVisibleItemIndex = leadingCount)
         var isOverdueExpanded by remember { mutableStateOf(false) }
 
         val hasOverdue = overdueTasks.isNotEmpty() && !isFilterActive
         val overdueTasksCount = if (isOverdueExpanded) overdueTasks.size else 0
         val overdueItemCount = if (hasOverdue) 1 + overdueTasksCount else 0
 
-        val dateToIndexMap = remember(
-            distinctDates,
-            scheduledTasksByDate,
-            externalEventsByDate,
-            overdueItemCount
-        ) {
-            val map = mutableMapOf<Long, Int>()
-            var currentIndex = overdueItemCount
-            for (date in distinctDates) {
-                map[date] = currentIndex
-                val eventCount = externalEventsByDate[date]?.size ?: 0
-                val taskCount = scheduledTasksByDate[date]?.size ?: 0
-                val emptyCount = if (taskCount == 0) 1 else 0
-                currentIndex += 1 + eventCount + taskCount + emptyCount
-            }
-            map
-        }
-
-        val indexToDateMap = remember(
+        val agendaIndex = remember(
             distinctDates,
             scheduledTasksByDate,
             externalEventsByDate,
             overdueItemCount,
+            leadingCount,
             today
         ) {
-            val map = mutableMapOf<Int, Long>()
-            for (i in 0 until overdueItemCount) {
-                map[i] = today
-            }
-            var currentIndex = overdueItemCount
-            for (date in distinctDates) {
-                val eventCount = externalEventsByDate[date]?.size ?: 0
-                val taskCount = scheduledTasksByDate[date]?.size ?: 0
-                val emptyCount = if (taskCount == 0) 1 else 0
-                val totalForDate = 1 + eventCount + taskCount + emptyCount
-                for (i in 0 until totalForDate) {
-                    map[currentIndex + i] = date
-                }
-                currentIndex += totalForDate
-            }
-            map
+            buildAgendaIndex(
+                dates = distinctDates,
+                blockSizes = distinctDates.associateWith { date ->
+                    agendaDayBlockSize(
+                        eventCount = externalEventsByDate[date]?.size ?: 0,
+                        taskCount = scheduledTasksByDate[date]?.size ?: 0
+                    )
+                },
+                today = today,
+                leadingCount = leadingCount,
+                overdueItemCount = overdueItemCount
+            )
         }
+        val dateToIndexMap = agendaIndex.dateToIndex
+        val indexToDateMap = agendaIndex.indexToDate
+        val overdueStartIndex = agendaIndex.overdueStartIndex
+        // Long-lived collectors below read these, so they must see the latest layout, not the first one.
+        val latestIndex by rememberUpdatedState(agendaIndex)
+        val latestDates by rememberUpdatedState(distinctDates)
 
         val isDragged by listState.interactionSource.collectIsDraggedAsState()
         var hasScrolledInitial by remember { mutableStateOf(false) }
@@ -223,8 +224,8 @@ fun AgendaFeed(
         LaunchedEffect(focusedDate, hasOverdue, overdueItemCount) {
             if (!isDragged) {
                 val normalizedFocused = getStartOfDay(focusedDate)
-                val targetIndex = if (normalizedFocused == today && hasOverdue) {
-                    0
+                val targetIndex = if (normalizedFocused == today && overdueStartIndex != null) {
+                    overdueStartIndex
                 } else {
                     dateToIndexMap[normalizedFocused]
                         ?: distinctDates.firstOrNull { it >= normalizedFocused }?.let { dateToIndexMap[it] }
@@ -232,8 +233,8 @@ fun AgendaFeed(
                 }
                 if (targetIndex != null) {
                     val isInitialOverdueSync = normalizedFocused == today &&
-                        hasOverdue &&
-                        listState.firstVisibleItemIndex <= overdueItemCount
+                        overdueStartIndex != null &&
+                        listState.firstVisibleItemIndex in overdueStartIndex..(overdueStartIndex + overdueItemCount)
                     val shouldSnapToTop = !hasScrolledInitial || isInitialOverdueSync
                     if (shouldSnapToTop) {
                         hasScrolledInitial = true
@@ -248,11 +249,12 @@ fun AgendaFeed(
         LaunchedEffect(scrollToTodayEvent) {
             scrollToTodayEvent?.collect { targetDate ->
                 val normalizedTarget = getStartOfDay(targetDate)
-                val targetIndex = if (normalizedTarget == today && hasOverdue) {
-                    0
+                val layout = latestIndex
+                val targetIndex = if (normalizedTarget == today && layout.overdueStartIndex != null) {
+                    layout.overdueStartIndex
                 } else {
-                    dateToIndexMap[normalizedTarget]
-                        ?: distinctDates.firstOrNull { it >= normalizedTarget }?.let { dateToIndexMap[it] }
+                    layout.dateToIndex[normalizedTarget]
+                        ?: latestDates.firstOrNull { it >= normalizedTarget }?.let { layout.dateToIndex[it] }
                 }
                 if (targetIndex != null) {
                     listState.animateScrollToItem(targetIndex)
@@ -265,7 +267,7 @@ fun AgendaFeed(
                 snapshotFlow { listState.firstVisibleItemIndex }
                     .distinctUntilChanged()
                     .collect { index ->
-                        val date = indexToDateMap[index]
+                        val date = latestIndex.indexToDate[index]
                         if (date != null && date != getStartOfDay(focusedDate)) {
                             onFocusedDateChange?.invoke(date)
                         }
@@ -291,7 +293,17 @@ fun AgendaFeed(
             state = listState,
             contentPadding = PaddingValues(bottom = FeedContentBottomPadding)
         ) {
-            if (hasOverdue) {
+            if (showEarlierRow) {
+                item(key = "show_earlier") {
+                    ShowEarlierRow(onClick = { onShowEarlier?.invoke() })
+                }
+            }
+
+            // Overdue work sits directly above today, below any past days that were opened.
+            var overduePlaced = false
+            fun placeOverdue() {
+                if (!hasOverdue || overduePlaced) return
+                overduePlaced = true
                 stickyHeader(key = "header_overdue") {
                     AgendaOverdueHeader(
                         overdueCount = overdueTasks.size,
@@ -325,6 +337,7 @@ fun AgendaFeed(
             }
 
             for (date in distinctDates) {
+                if (date >= today) placeOverdue()
                 val tasksForDate = scheduledTasksByDate[date].orEmpty()
                 val eventsForDate = externalEventsByDate[date].orEmpty()
                 val allDayEvents = eventsForDate.filter { it.isAllDay }
@@ -333,12 +346,14 @@ fun AgendaFeed(
                     task.completed == null && Pair(task.taskId, task.currentEventTime) !in recentlyCompleted
                 }
                 val isToday = isTodayDate(date)
+                val isPast = date < today
 
                 stickyHeader(key = "header_$date") {
                     AgendaDateHeader(
                         date = date,
                         isToday = isToday,
-                        remainingCount = remainingCount
+                        remainingCount = remainingCount,
+                        isPast = isPast
                     )
                 }
 
@@ -386,6 +401,8 @@ fun AgendaFeed(
                                     onCheck = onCheckTask,
                                     onEdit = onEditTask,
                                     recentlyCompleted = recentlyCompleted,
+                                    isMissed = isPast && item.task.completed == null &&
+                                        Pair(item.task.taskId, item.task.currentEventTime) !in recentlyCompleted,
                                     shape = groupedItemShape(position.index, position.size),
                                     modifier = Modifier
                                         .groupedItemPadding(position.index, position.size)
@@ -425,6 +442,34 @@ fun AgendaFeed(
                     }
                 }
             }
+            placeOverdue()
+        }
+    }
+}
+
+/** Quiet entry point to past days, above the feed and scrolled out of view by default. */
+@Composable
+private fun ShowEarlierRow(onClick: () -> Unit, modifier: Modifier = Modifier) {
+    Box(
+        modifier = modifier
+            .fillMaxWidth()
+            .padding(vertical = ShowEarlierVerticalPadding),
+        contentAlignment = Alignment.Center
+    ) {
+        TextButton(
+            onClick = onClick,
+            shapes = ButtonDefaults.shapes(),
+            colors = ButtonDefaults.textButtonColors(
+                contentColor = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        ) {
+            Icon(
+                imageVector = Icons.Outlined.History,
+                contentDescription = null,
+                modifier = Modifier.size(ButtonDefaults.IconSize)
+            )
+            Spacer(modifier = Modifier.width(ButtonDefaults.IconSpacing))
+            Text("Show earlier days")
         }
     }
 }
@@ -505,7 +550,8 @@ internal fun computeAgendaDates(
     eventDates: Set<Long>,
     isFilterActive: Boolean,
     windowWeeks: Int = DefaultAgendaWindowWeeks,
-    timeZone: TimeZone = TimeZone.currentSystemDefault()
+    timeZone: TimeZone = TimeZone.currentSystemDefault(),
+    earliestDate: Long = todayStart
 ): List<Long> {
     if (isFilterActive) {
         return (taskDates + eventDates)
@@ -515,20 +561,22 @@ internal fun computeAgendaDates(
     }
 
     val normalizedFocused = getStartOfDay(focusedDate)
-    val todayLocalDate = Instant.fromEpochMilliseconds(todayStart).toLocalDateTime(timeZone).date
+    // The feed starts at today unless the user opened past days ([earliestDate] is a day start).
+    val startTime = minOf(todayStart, earliestDate)
+    val startLocalDate = Instant.fromEpochMilliseconds(startTime).toLocalDateTime(timeZone).date
     val maxTime = maxOf(todayStart, normalizedFocused)
     val maxLocalDate = Instant.fromEpochMilliseconds(maxTime).toLocalDateTime(timeZone).date
     val endLocalDate = maxLocalDate.plus((windowWeeks * DaysInWeek).toLong(), DateTimeUnit.DAY)
 
     val dates = mutableSetOf<Long>()
-    var cur = todayLocalDate
+    var cur = startLocalDate
     while (cur <= endLocalDate) {
         dates.add(cur.atStartOfDayIn(timeZone).toEpochMilliseconds())
         cur = cur.plus(1, DateTimeUnit.DAY)
     }
 
-    dates.addAll(taskDates.filter { it >= todayStart })
-    dates.addAll(eventDates.filter { it >= todayStart })
+    dates.addAll(taskDates.filter { it >= startTime })
+    dates.addAll(eventDates.filter { it >= startTime })
 
     return dates.sorted()
 }
@@ -538,7 +586,8 @@ private fun AgendaDateHeader(
     date: Long,
     isToday: Boolean,
     remainingCount: Int,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    isPast: Boolean = false
 ) {
     Surface(
         modifier = modifier.fillMaxWidth(),
@@ -555,24 +604,28 @@ private fun AgendaDateHeader(
             Text(
                 text = formatAgendaHeaderDate(date),
                 style = MaterialTheme.typography.titleMediumEmphasized,
-                color = if (isToday) {
-                    MaterialTheme.colorScheme.primary
-                } else {
-                    MaterialTheme.colorScheme.onSurface
+                color = when {
+                    isToday -> MaterialTheme.colorScheme.primary
+                    isPast -> MaterialTheme.colorScheme.onSurfaceVariant
+                    else -> MaterialTheme.colorScheme.onSurface
                 }
             )
 
+            // On a past day the count is what was missed, so it uses the error colors.
             if (remainingCount > 0) {
                 Badge(
-                    containerColor = if (isToday) {
-                        MaterialTheme.colorScheme.primaryContainer
-                    } else {
-                        MaterialTheme.colorScheme.surfaceContainerHighest
+                    containerColor = when {
+                        isPast -> MaterialTheme.colorScheme.errorContainer
+                        isToday -> MaterialTheme.colorScheme.primaryContainer
+                        else -> MaterialTheme.colorScheme.surfaceContainerHighest
                     },
-                    contentColor = if (isToday) {
-                        MaterialTheme.colorScheme.onPrimaryContainer
-                    } else {
-                        MaterialTheme.colorScheme.onSurfaceVariant
+                    contentColor = when {
+                        isPast -> MaterialTheme.colorScheme.onErrorContainer
+                        isToday -> MaterialTheme.colorScheme.onPrimaryContainer
+                        else -> MaterialTheme.colorScheme.onSurfaceVariant
+                    },
+                    modifier = Modifier.semantics {
+                        contentDescription = if (isPast) "$remainingCount missed" else "$remainingCount remaining"
                     }
                 ) {
                     Text(

@@ -38,6 +38,9 @@ import kotlin.time.Instant
 
 private const val ExtendedWindowDays = 60L
 
+/** How many days "Show earlier days" reveals per tap. */
+private const val EarlierStepDays = 7
+
 @OptIn(ExperimentalCoroutinesApi::class, ExperimentalTime::class)
 class AgendaViewModel(
     taskRepository: TaskRepository,
@@ -49,6 +52,12 @@ class AgendaViewModel(
 
     private val todayStartFlow = MutableStateFlow(todayStartProvider())
     private val focusedDateFlow = MutableStateFlow(todayStartProvider())
+
+    /**
+     * First day the agenda shows. Starts at today, so the default view is unchanged, and only moves
+     * back when the user asks for past days (selecting one, or "Show earlier days").
+     */
+    private val earliestDateFlow = MutableStateFlow(todayStartProvider())
     private val selectedTagIdFlow = MutableStateFlow<Long?>(null)
     private val searchQueryFlow = MutableStateFlow("")
     private val rawScheduledTasks = MutableStateFlow<List<TaskSingle>>(emptyList())
@@ -58,6 +67,7 @@ class AgendaViewModel(
     private val _uiState = MutableStateFlow(
         AgendaUiState(
             focusedDate = todayStartProvider(),
+            earliestDate = todayStartProvider(),
             hasDeviceCalendarPermission = deviceCalendarRepository?.hasPermission() ?: false,
             isGoogleLoggedIn = false
         )
@@ -71,8 +81,20 @@ class AgendaViewModel(
 
     fun scrollToToday() {
         val today = todayStartProvider()
+        // Returning to today also collapses any history that was opened.
+        earliestDateFlow.value = today
+        _uiState.update { it.copy(earliestDate = today) }
         setFocusedDate(today)
         _scrollToTodayEvent.tryEmit(today)
+    }
+
+    /** Reveals the week before the earliest day currently shown. */
+    fun showEarlierDays() {
+        val earlier = getStartOfDay(
+            earliestDateFlow.value - EarlierStepDays.days.inWholeMilliseconds
+        )
+        earliestDateFlow.value = earlier
+        _uiState.update { it.copy(earliestDate = earlier) }
     }
 
     init {
@@ -91,10 +113,14 @@ class AgendaViewModel(
 
         // The agenda window and the focused month share one task query when their ranges overlap or touch;
         // otherwise each gets its own query, so a far-away month never pulls in everything in between.
-        val windowFlow = combine(todayStartFlow, focusedDateFlow) { todayStart, focusedDate ->
+        val windowFlow = combine(
+            todayStartFlow,
+            focusedDateFlow,
+            earliestDateFlow
+        ) { todayStart, focusedDate, earliest ->
             val (monthStart, monthEnd) = getMonthRange(focusedDate)
             LoadWindow(
-                scheduledFrom = todayStart,
+                scheduledFrom = minOf(todayStart, earliest),
                 scheduledTo = maxOf(todayStart, focusedDate) + ExtendedWindowDays.days.inWholeMilliseconds - 1,
                 monthStart = monthStart,
                 monthEnd = monthEnd
@@ -154,8 +180,9 @@ class AgendaViewModel(
                     preferenceRepository.getShowDeviceCalendar().distinctUntilChanged(),
                     todayStartFlow,
                     focusedDateFlow.map { it / 7.days.inWholeMilliseconds }.distinctUntilChanged(),
+                    earliestDateFlow,
                     externalEventsRefresh
-                ) { showDevice, _, _, _ -> showDevice }
+                ) { showDevice, _, _, _, _ -> showDevice }
                     .mapLatest { showDevice -> loadExternalEvents(deviceRepo, showDevice) }
                     .collect { (hasPermission, grouped) ->
                         rawExternalEventsByDate.value = grouped
@@ -165,9 +192,24 @@ class AgendaViewModel(
         }
     }
 
+    /**
+     * Moves focus without changing which days the feed shows. Used for scroll-sync and for browsing
+     * months, so flipping back through months doesn't load everything in between.
+     */
     fun setFocusedDate(date: Long) {
         focusedDateFlow.value = date
         _uiState.update { it.copy(focusedDate = date) }
+    }
+
+    /**
+     * The user picked a specific day (week strip or month grid). A past day pulls the feed's start
+     * back to it so the feed can show it.
+     */
+    fun selectDate(date: Long) {
+        val earliest = minOf(earliestDateFlow.value, getStartOfDay(date))
+        earliestDateFlow.value = earliest
+        focusedDateFlow.value = date
+        _uiState.update { it.copy(focusedDate = date, earliestDate = earliest) }
     }
 
     fun toggleMonthExpansion() {
@@ -196,7 +238,14 @@ class AgendaViewModel(
     }
 
     fun refresh() {
-        todayStartFlow.value = todayStartProvider()
+        val previousToday = todayStartFlow.value
+        val newToday = todayStartProvider()
+        // If no history was opened, keep the agenda starting at today when the day rolls over.
+        if (earliestDateFlow.value >= previousToday) {
+            earliestDateFlow.value = newToday
+            _uiState.update { it.copy(earliestDate = newToday) }
+        }
+        todayStartFlow.value = newToday
         _uiState.update {
             it.copy(hasDeviceCalendarPermission = deviceCalendarRepository?.hasPermission() ?: false)
         }
@@ -226,7 +275,7 @@ class AgendaViewModel(
         val hasPermission = deviceRepo.hasPermission()
         val today = todayStartProvider()
         val focused = focusedDateFlow.value
-        val from = today
+        val from = minOf(today, earliestDateFlow.value)
         val to = maxOf(today, focused) + ExtendedWindowDays.days.inWholeMilliseconds - 1
 
         val deviceEvents = if (hasPermission && showDevice) {

@@ -73,7 +73,8 @@ fun CollapsibleCalendarHeader(
     monthTasksByDate: Map<Long, List<TaskSingle>>,
     onSelectDate: (Long) -> Unit,
     onToggleMonthExpansion: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    onBrowseMonth: (Long) -> Unit = onSelectDate
 ) {
     val timeZone = TimeZone.currentSystemDefault()
     val focusedDateTime = remember(focusedDate, timeZone) {
@@ -161,7 +162,7 @@ fun CollapsibleCalendarHeader(
                                     second = 0,
                                     nanosecond = 0
                                 ).toInstant(timeZone).toEpochMilliseconds()
-                                onSelectDate(prevTimestamp)
+                                onBrowseMonth(prevTimestamp)
                             },
                             modifier = Modifier.size(width = NavButtonWidth, height = NavButtonSize)
                         ) {
@@ -186,7 +187,7 @@ fun CollapsibleCalendarHeader(
                                     second = 0,
                                     nanosecond = 0
                                 ).toInstant(timeZone).toEpochMilliseconds()
-                                onSelectDate(nextTimestamp)
+                                onBrowseMonth(nextTimestamp)
                             },
                             modifier = Modifier.size(width = NavButtonWidth, height = NavButtonSize)
                         ) {
