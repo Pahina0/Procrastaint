@@ -88,7 +88,7 @@ jobs:
           retention-days: 14
 
   ios:
-    name: iOS Shared Compile
+    name: iOS Shared Tests
     runs-on: macos-latest
     steps:
       - name: Checkout Code
@@ -110,5 +110,14 @@ jobs:
           key: konan-${{ runner.os }}-${{ hashFiles('gradle/libs.versions.toml') }}
           restore-keys: konan-${{ runner.os }}-
 
-      - name: Compile shared module for iOS
-        run: ./gradlew :shared:compileKotlinIosSimulatorArm64 :shared:compileTestKotlinIosSimulatorArm64 --stacktrace
+      # Linking iOS binaries needs a full Xcode install (preinstalled on macOS
+      # runners); the Command Line Tools alone are not enough.
+      - name: Run shared tests on iOS simulator
+        run: ./gradlew :shared:iosSimulatorArm64Test --stacktrace
+
+      - name: Upload iOS Test Reports
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ios-test-reports
+          path: shared/build/reports/tests/
