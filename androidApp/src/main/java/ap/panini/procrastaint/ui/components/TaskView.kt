@@ -77,6 +77,7 @@ fun TaskView(
     showFullDate: Boolean = false,
     recentlyCompleted: Set<Pair<Long, Long>> = emptySet(),
     shape: Shape = groupedItemShape(0, 1),
+    isMissed: Boolean = false,
 ) {
     var expanded by remember { mutableStateOf(false) }
     val isDone = task.completed != null || recentlyCompleted.contains(
@@ -240,11 +241,26 @@ fun TaskView(
                     }
                 }
 
-                // Bottom Row: Time (bottom-left) • Group name • Description
+                // Bottom Row: Missed • Time (bottom-left) • Group name • Description
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(4.dp)
                 ) {
+                    if (isMissed) {
+                        Text(
+                            text = "Missed",
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = FontWeight.SemiBold,
+                            color = MaterialTheme.colorScheme.error
+                        )
+                        if (timeString != null) {
+                            Text(
+                                text = "•",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.outline
+                            )
+                        }
+                    }
                     if (timeString != null) {
                         Text(
                             text = timeString,
@@ -259,7 +275,7 @@ fun TaskView(
                     }
 
                     if (!groupName.isNullOrBlank()) {
-                        if (timeString != null) {
+                        if (timeString != null || isMissed) {
                             Text(
                                 text = "•",
                                 style = MaterialTheme.typography.labelSmall,
@@ -283,7 +299,7 @@ fun TaskView(
                     }
 
                     if (task.description.isNotBlank()) {
-                        if (timeString != null || !groupName.isNullOrBlank()) {
+                        if (timeString != null || !groupName.isNullOrBlank() || isMissed) {
                             Text(
                                 text = "•",
                                 style = MaterialTheme.typography.labelSmall,
