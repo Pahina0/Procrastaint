@@ -5,6 +5,7 @@ import ap.panini.procrastaint.data.models.TimeFormatMode
 import ap.panini.procrastaint.data.repositories.PreferenceRepository
 import ap.panini.procrastaint.di.createDataStore
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import kotlinx.datetime.Month
 import kotlinx.datetime.TimeZone
@@ -25,7 +26,12 @@ class ParserConfigTest {
         val filename = "test_parser_${Uuid.random().toHexString()}.preferences_pb"
         val tempPath = FileSystem.SYSTEM_TEMPORARY_DIRECTORY / filename
         val dataStore = createDataStore { tempPath.toString() }
-        return PreferenceRepository(dataStore)
+        val repo = PreferenceRepository(dataStore)
+        // Read once so DataStore finishes initializing the new file before a Parser
+        // subscribes. Otherwise the first write can race that initial subscription and
+        // the Parser's collector never sees it, making waitForCondition time out.
+        runBlocking { repo.getKwhenConfig().first() }
+        return repo
     }
 
     private suspend fun waitForCondition(timeoutMs: Long = 3000, condition: () -> Boolean) {

@@ -58,6 +58,8 @@ fun TagScreen(
 ) {
     val incompleteTasks = viewModel.incompleteTasks.collectAsStateWithLifecycle(emptyList()).value
     val completedTasks = viewModel.completedTasks.collectAsStateWithLifecycle(emptyList()).value
+    val tag = viewModel.tag.collectAsStateWithLifecycle().value
+    val tagTitle = tag?.title.orEmpty()
     var showMenu by remember { mutableStateOf(false) }
     var showDeleteDialog by remember { mutableStateOf(false) }
     var showDeleteWithTasksDialog by remember { mutableStateOf(false) }
@@ -77,7 +79,7 @@ fun TagScreen(
                 scrollBehavior = scrollBehavior,
                 title = {
                     Text(
-                        viewModel.tag.displayTitle.ifBlank { viewModel.tag.title }
+                        tag?.displayTitle?.ifBlank { tagTitle } ?: tagTitle
                     )
                 },
                 navigationIcon = {
@@ -140,7 +142,7 @@ fun TagScreen(
         if (incompleteTasks.isEmpty() && completedTasks.isEmpty()) {
             EmptyPage(
                 icon = Icons.Outlined.CheckCircleOutline,
-                text = "No tasks for this tag yet!\nAdd tasks using #${viewModel.tag.title}",
+                text = "No tasks for this tag yet!\nAdd tasks using #$tagTitle",
                 modifier = Modifier.padding(padding)
             )
         } else {
@@ -197,7 +199,7 @@ fun TagScreen(
     if (showDeleteDialog) {
         DeleteConfirmationDialog(
             title = stringResource(Res.string.delete_tag_title),
-            text = "Are you sure you want to delete #${viewModel.tag.title}? Associated tasks will not be deleted.",
+            text = "Are you sure you want to delete #$tagTitle? Associated tasks will not be deleted.",
             confirmButtonText = stringResource(Res.string.delete_tag_confirm),
             onConfirm = {
                 viewModel.onDelete()
@@ -211,7 +213,7 @@ fun TagScreen(
     if (showDeleteWithTasksDialog) {
         DeleteConfirmationDialog(
             title = stringResource(Res.string.delete_with_tasks_title),
-            text = "Are you sure you want to delete #${viewModel.tag.title} " +
+            text = "Are you sure you want to delete #$tagTitle " +
                 "and all associated tasks? This action cannot be undone.",
             confirmButtonText = stringResource(Res.string.delete_all_confirm),
             onConfirm = {

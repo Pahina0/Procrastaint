@@ -11,6 +11,7 @@ import ap.panini.procrastaint.data.repositories.calendars.GoogleCalendarReposito
 import ap.panini.procrastaint.ui.viewmodel.CheckableTaskViewModel
 import ap.panini.procrastaint.util.Date
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharedFlow
@@ -19,12 +20,11 @@ import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
-import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.mapLatest
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.runBlocking
 import kotlinx.datetime.DateTimeUnit
 import kotlinx.datetime.LocalDate
 import kotlinx.datetime.LocalDateTime
@@ -53,6 +53,7 @@ class AgendaViewModel(
     private val searchQueryFlow = MutableStateFlow("")
     private val rawScheduledTasks = MutableStateFlow<List<TaskSingle>>(emptyList())
     private val rawExternalEventsByDate = MutableStateFlow<Map<Long, List<ExternalCalendarEvent>>>(emptyMap())
+    private val externalEventsRefresh = MutableStateFlow(0)
 
     private val _uiState = MutableStateFlow(
         AgendaUiState(
@@ -88,20 +89,26 @@ class AgendaViewModel(
             }
         }
 
+        // The agenda window and the focused month share one task query when their ranges overlap or touch;
+        // otherwise each gets its own query, so a far-away month never pulls in everything in between.
+        val windowFlow = combine(todayStartFlow, focusedDateFlow) { todayStart, focusedDate ->
+            val (monthStart, monthEnd) = getMonthRange(focusedDate)
+            LoadWindow(
+                scheduledFrom = todayStart,
+                scheduledTo = maxOf(todayStart, focusedDate) + ExtendedWindowDays.days.inWholeMilliseconds - 1,
+                monthStart = monthStart,
+                monthEnd = monthEnd
+            )
+        }.distinctUntilChanged()
+
         viewModelScope.launch {
-            combine(todayStartFlow, focusedDateFlow) { todayStart, focusedDate ->
-                val from = todayStart
-                val to = maxOf(todayStart, focusedDate) + ExtendedWindowDays.days.inWholeMilliseconds - 1
-                Pair(from, to)
-            }.distinctUntilChanged()
-                .flatMapLatest { (from, to) ->
-                    taskRepository.getTasks(
-                        from = from,
-                        to = to,
-                        includeNoTimeTasks = true
-                    )
-                }.collect { tasks ->
-                    rawScheduledTasks.value = tasks
+            // Each result is split by the window it was queried for, so a newer window never filters
+            // an older window's tasks while its own query is still loading.
+            windowFlow
+                .flatMapLatest { window -> loadWindowTasks(window) }
+                .collect { (scheduled, month) ->
+                    rawScheduledTasks.value = scheduled
+                    _uiState.update { it.copy(monthTasksByDate = month) }
                 }
         }
 
@@ -124,28 +131,10 @@ class AgendaViewModel(
         }
 
         viewModelScope.launch {
-            focusedDateFlow
-                .map { getMonthRange(it) }
-                .distinctUntilChanged()
-                .flatMapLatest { (start, end) ->
-                    taskRepository.getTasks(from = start, to = end, includeNoTimeTasks = true)
-                }.collect { monthTasks ->
-                    val grouped = monthTasks.groupBy { getStartOfDay(it.currentEventTime) }
-                    _uiState.update { it.copy(monthTasksByDate = grouped) }
-                }
-        }
-
-        viewModelScope.launch {
             combine(rawExternalEventsByDate, selectedTagIdFlow) { events, tagId ->
                 if (tagId != null) emptyMap() else events
             }.collect { filteredEvents ->
                 _uiState.update { it.copy(externalEventsByDate = filteredEvents) }
-            }
-        }
-
-        viewModelScope.launch {
-            preferenceRepository.getShowDeviceCalendar().collect {
-                loadExternalEvents()
             }
         }
 
@@ -157,16 +146,23 @@ class AgendaViewModel(
             }
         }
 
-        viewModelScope.launch {
-            focusedDateFlow
-                .map { it / (7.days.inWholeMilliseconds) }
-                .distinctUntilChanged()
-                .collect {
-                    loadExternalEvents()
-                }
+        // Single pipeline for device calendar events: reloads only when the setting, the day, the focused week
+        // or a manual refresh changes, and cancels a stale load when a newer one starts.
+        deviceCalendarRepository?.let { deviceRepo ->
+            viewModelScope.launch {
+                combine(
+                    preferenceRepository.getShowDeviceCalendar().distinctUntilChanged(),
+                    todayStartFlow,
+                    focusedDateFlow.map { it / 7.days.inWholeMilliseconds }.distinctUntilChanged(),
+                    externalEventsRefresh
+                ) { showDevice, _, _, _ -> showDevice }
+                    .mapLatest { showDevice -> loadExternalEvents(deviceRepo, showDevice) }
+                    .collect { (hasPermission, grouped) ->
+                        rawExternalEventsByDate.value = grouped
+                        _uiState.update { it.copy(hasDeviceCalendarPermission = hasPermission) }
+                    }
+            }
         }
-
-        loadExternalEvents()
     }
 
     fun setFocusedDate(date: Long) {
@@ -208,11 +204,9 @@ class AgendaViewModel(
     }
 
     fun isValidTag(tag: TaskTag): Boolean {
-        return runBlocking {
-            val found = taskRepository.getTagOrNull(tag.title)
-            if (found == null) return@runBlocking true
-            found.tagId == tag.tagId
-        }
+        // tags are already loaded into the UI state, so no database read is needed
+        val found = _uiState.value.tags.firstOrNull { it.title == tag.title } ?: return true
+        return found.tagId == tag.tagId
     }
 
     fun saveTag(tag: TaskTag) {
@@ -222,36 +216,54 @@ class AgendaViewModel(
     }
 
     fun loadExternalEvents() {
-        val deviceRepo = deviceCalendarRepository ?: return
-        viewModelScope.launch {
-            val hasPermission = deviceRepo.hasPermission()
-            val today = todayStartProvider()
-            val focused = focusedDateFlow.value
-            val from = today
-            val to = maxOf(today, focused) + ExtendedWindowDays.days.inWholeMilliseconds - 1
+        externalEventsRefresh.value++
+    }
 
-            val deviceEvents = if (hasPermission) {
-                val showDevice = preferenceRepository.getShowDeviceCalendar().first()
-                if (showDevice) {
-                    deviceRepo.getEvents(from, to)
-                } else {
-                    emptyList()
-                }
-            } else {
-                emptyList()
-            }
+    private suspend fun loadExternalEvents(
+        deviceRepo: DeviceCalendarRepository,
+        showDevice: Boolean
+    ): Pair<Boolean, Map<Long, List<ExternalCalendarEvent>>> {
+        val hasPermission = deviceRepo.hasPermission()
+        val today = todayStartProvider()
+        val focused = focusedDateFlow.value
+        val from = today
+        val to = maxOf(today, focused) + ExtendedWindowDays.days.inWholeMilliseconds - 1
 
-            val uniqueEvents = deviceEvents.distinctBy {
-                "${it.title.trim().lowercase()}_${it.startTime}_${it.endTime}"
-            }
+        val deviceEvents = if (hasPermission && showDevice) {
+            deviceRepo.getEvents(from, to)
+        } else {
+            emptyList()
+        }
 
-            val grouped = uniqueEvents.groupBy { getStartOfDay(it.startTime) }
-            rawExternalEventsByDate.value = grouped
-            _uiState.update {
-                it.copy(
-                    hasDeviceCalendarPermission = hasPermission
-                )
-            }
+        val uniqueEvents = deviceEvents.distinctBy {
+            "${it.title.trim().lowercase()}_${it.startTime}_${it.endTime}"
+        }
+
+        return Pair(hasPermission, uniqueEvents.groupBy { getStartOfDay(it.startTime) })
+    }
+
+    /**
+     * Tasks for [window]: the agenda window's tasks and the focused month's tasks grouped by day.
+     */
+    private fun loadWindowTasks(window: LoadWindow): Flow<Pair<List<TaskSingle>, Map<Long, List<TaskSingle>>>> {
+        fun query(from: Long, to: Long) = taskRepository.getTasks(from = from, to = to, includeNoTimeTasks = true)
+
+        val tasks = if (window.rangesTouch) {
+            query(window.queryFrom, window.queryTo).map { Pair(it, it) }
+        } else {
+            combine(
+                query(window.scheduledFrom, window.scheduledTo),
+                query(window.monthStart, window.monthEnd)
+            ) { scheduled, month -> Pair(scheduled, month) }
+        }
+
+        return tasks.map { (scheduled, month) ->
+            Pair(
+                scheduled.filter { it.isWithin(window.scheduledFrom, window.scheduledTo) },
+                month
+                    .filter { it.isWithin(window.monthStart, window.monthEnd) }
+                    .groupBy { getStartOfDay(it.currentEventTime) }
+            )
         }
     }
 
@@ -283,6 +295,30 @@ class AgendaViewModel(
         }
     }
 }
+
+/**
+ * Time ranges the agenda needs: the scrolling agenda window and the focused month.
+ * [queryFrom]..[queryTo] covers both and is only queried when [rangesTouch].
+ */
+private data class LoadWindow(
+    val scheduledFrom: Long,
+    val scheduledTo: Long,
+    val monthStart: Long,
+    val monthEnd: Long
+) {
+    /** Whether the two ranges overlap or sit next to each other, so one query can cover both. */
+    val rangesTouch: Boolean get() = scheduledFrom <= monthEnd + 1 && monthStart <= scheduledTo + 1
+
+    val queryFrom: Long get() = minOf(scheduledFrom, monthStart)
+    val queryTo: Long get() = maxOf(scheduledTo, monthEnd)
+}
+
+/**
+ * Whether a task belongs to [from]..[to]. Tasks without a time have no event time and always belong,
+ * matching what a query with includeNoTimeTasks returns for any window.
+ */
+private fun TaskSingle.isWithin(from: Long, to: Long): Boolean =
+    currentEventTime <= 0 || currentEventTime in from..to
 
 @OptIn(ExperimentalTime::class)
 internal fun getStartOfDay(timestamp: Long): Long {

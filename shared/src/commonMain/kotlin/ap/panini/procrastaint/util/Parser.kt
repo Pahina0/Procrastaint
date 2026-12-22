@@ -27,6 +27,13 @@ class Parser(
     internal var cachedConfig: ENConfig = ENConfig()
         private set
 
+    /**
+     * Tags by title, kept in memory so parsing (which runs on every keystroke) never reads the database.
+     * Null until the first load finishes.
+     */
+    @Volatile
+    private var cachedTags: Map<String, TaskTag>? = null
+
     init {
         preferenceRepository?.let { repo ->
             coroutineScope.launch {
@@ -35,6 +42,21 @@ class Parser(
                 }
             }
         }
+        db?.let { repository ->
+            coroutineScope.launch {
+                repository.getTags().collect { tags ->
+                    // reversed so the first tag with a title wins, like the SQL lookup
+                    cachedTags = tags.asReversed().associateBy { it.title }
+                }
+            }
+        }
+    }
+
+    private fun findTag(title: String): TaskTag? {
+        val repository = db ?: return null
+        val tags = cachedTags
+        // only hits the database if parsing happens before the cache has loaded
+        return if (tags != null) tags[title] else runBlocking { repository.getTagOrNull(title) }
     }
 
     @OptIn(ExperimentalTime::class)
@@ -53,7 +75,7 @@ class Parser(
             val tag = it.groupValues[2] // Extract the actual tag without #
             ParsedTag(
                 tag =
-                db?.let { repository -> runBlocking { repository.getTagOrNull(tag) } } ?: TaskTag(tag),
+                findTag(tag) ?: TaskTag(tag),
                 extractedRange = it.range
             )
         }.toList()

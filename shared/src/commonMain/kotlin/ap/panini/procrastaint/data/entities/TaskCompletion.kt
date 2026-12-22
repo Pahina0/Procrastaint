@@ -1,8 +1,8 @@
 package ap.panini.procrastaint.data.entities
 
-import androidx.room.ColumnInfo
 import androidx.room.Entity
 import androidx.room.ForeignKey
+import androidx.room.Index
 import androidx.room.PrimaryKey
 
 @Entity(
@@ -19,6 +19,11 @@ import androidx.room.PrimaryKey
             parentColumns = ["metaId"],
             onDelete = ForeignKey.CASCADE
         )
+    ],
+    indices = [
+        Index(value = ["taskId"]),
+        // join + completion window used by TaskDao.getTasks
+        Index(value = ["metaId", "forTime"])
     ]
 )
 data class TaskCompletion(
@@ -26,10 +31,8 @@ data class TaskCompletion(
 
     val forTime: Long,
 
-    @ColumnInfo(index = true)
     val taskId: Long = 0,
 
-    @ColumnInfo(index = true)
     val metaId: Long = 0,
 
     @PrimaryKey(autoGenerate = true)

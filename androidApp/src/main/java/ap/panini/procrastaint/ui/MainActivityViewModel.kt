@@ -9,11 +9,12 @@ import ap.panini.procrastaint.data.repositories.TaskRepository
 import ap.panini.procrastaint.util.Parsed
 import ap.panini.procrastaint.util.Parser
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.runBlocking
 
 class MainActivityViewModel(
     private val db: TaskRepository,
@@ -22,6 +23,10 @@ class MainActivityViewModel(
 
     private val _uiState = MutableStateFlow(MainUiState())
     val uiState: StateFlow<MainUiState> = _uiState.asStateFlow()
+
+    // kept in memory so tag autocomplete doesn't query the database on every keystroke
+    private val tags: StateFlow<List<TaskTag>> =
+        db.getTags().stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
 
     @Immutable
     data class MainUiState(
@@ -84,11 +89,21 @@ class MainActivityViewModel(
     }
 
     fun onShow(tagId: Long? = null) {
-        var text = uiState.value.task
-        if (tagId != null && uiState.value.task.isBlank()) {
-            runBlocking { text += "#${db.getTag(tagId).title} " }
+        val text = uiState.value.task
+        if (tagId == null || text.isNotBlank()) {
+            show(text)
+            return
         }
 
+        val cachedTag = tags.value.firstOrNull { it.tagId == tagId }
+        if (cachedTag != null) {
+            show("$text#${cachedTag.title} ")
+        } else {
+            viewModelScope.launch { show("$text#${db.getTag(tagId).title} ") }
+        }
+    }
+
+    private fun show(text: String) {
         updateTask(text)
         _uiState.update { uiState.value.copy(visible = true) }
     }
@@ -182,7 +197,9 @@ class MainActivityViewModel(
         val title = title.trim()
         if (title.isEmpty() || title.first() != '#') return emptyList()
 
-        return runBlocking { db.getTagStartingWith(title.substring(1)) }
+        // same matching as the SQL `LIKE prefix%` it replaces, which ignores case
+        val prefix = title.substring(1)
+        return tags.value.filter { it.title.startsWith(prefix, ignoreCase = true) }
     }
 
     fun updateDescription(description: String) {

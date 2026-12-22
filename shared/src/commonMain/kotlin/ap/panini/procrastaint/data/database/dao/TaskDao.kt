@@ -16,6 +16,7 @@ import ap.panini.procrastaint.data.entities.TaskTag
 import ap.panini.procrastaint.data.entities.TaskTagCrossRef
 import kotlinx.coroutines.flow.Flow
 
+@Suppress("TooManyFunctions")
 @Dao
 interface TaskDao {
     @Insert
@@ -90,6 +91,57 @@ interface TaskDao {
     @Query("""SELECT * FROM TaskCompletion WHERE completionId = :id""")
     suspend fun getCompletion(id: Long): TaskCompletion
 
+    /**
+     * Inserts a task with its tags and metas in a single transaction so observers only re-query once.
+     * Tags must already be validated (see [ap.panini.procrastaint.data.repositories.TaskRepository.upsertTaskTag]).
+     *
+     * @return the id of the inserted task
+     */
+    @Transaction
+    suspend fun insertFullTask(task: Task): Long {
+        val id = insertTaskInfo(task.taskInfo)
+
+        task.tags.forEach { tag ->
+            val tagId = if (tag.tagId != 0L) {
+                updateTag(tag)
+                tag.tagId
+            } else {
+                insertTag(tag)
+            }
+            insertTagCrossRef(TaskTagCrossRef(id, tagId))
+        }
+
+        task.meta.forEach {
+            insertTaskMeta(it.copy(taskId = id))
+        }
+
+        return id
+    }
+
+    @Transaction
+    suspend fun deleteFullTask(taskInfo: TaskInfo) {
+        deleteTask(taskInfo)
+        deleteTagsCrossRef(taskInfo.taskId)
+    }
+
+    /**
+     * Deletes [oldTask] and inserts [newTask] atomically, so observers never see the task missing.
+     *
+     * @return the id of the inserted task
+     */
+    @Transaction
+    suspend fun replaceFullTask(oldTask: TaskInfo, newTask: Task): Long {
+        deleteFullTask(oldTask)
+        return insertFullTask(newTask)
+    }
+
+    /**
+     * Flattened task rows used by [ap.panini.procrastaint.data.repositories.TaskRepository.getTasks].
+     *
+     * Completions of repeating tasks are only joined when they fall inside [from, to]; the repetitions
+     * generated from a row never leave that window, so older completions are never needed.
+     * Non-repeating tasks keep all completions (tasks without a time are completed with forTime = 0).
+     */
     @Query(
         """
         SELECT ti.taskId,
@@ -107,12 +159,13 @@ interface TaskDao {
         LEFT JOIN TaskMeta tm
             ON ti.taskId = tm.taskId
         LEFT JOIN TaskCompletion tc
-            ON ti.taskId = tc.taskId
-                AND tm.metaId = tc.metaId
-        LEFT JOIN TaskTagCrossRef ttcr
-            ON ti.taskId = ttcr.taskId
-        LEFT JOIN TaskTag tt
-            ON ttcr.tagId = tt.tagId
+            ON tm.metaId = tc.metaId
+                AND ti.taskId = tc.taskId
+                AND (
+                    tm.repeatTag IS NULL
+                    OR tm.repeatOften IS NULL
+                    OR (tc.forTime >= :from AND (:to IS NULL OR tc.forTime <= :to))
+                )
         WHERE (
                 (
                     tm.startTime IS NOT NULL
@@ -131,8 +184,14 @@ interface TaskDao {
                 )
             )
             AND (:taskId IS NULL OR ti.taskId = :taskId)
-            AND (:tagId IS NULL OR tt.tagId = :tagId)
-        ORDER BY tm.startTime
+            AND (
+                :tagId IS NULL
+                OR EXISTS (
+                    SELECT 1 FROM TaskTagCrossRef ttcr
+                    WHERE ttcr.taskId = ti.taskId AND ttcr.tagId = :tagId
+                )
+            )
+        ORDER BY tm.startTime, tm.metaId
     """
     )
     fun getTasks(
@@ -142,4 +201,52 @@ interface TaskDao {
         tagId: Long? = null,
         includeNoTimeTasks: Boolean = false
     ): Flow<List<TaskSingle>>
+
+    /**
+     * Same rows as [getTasks] with from = 0 and to = [before], except completed non-repeating tasks are
+     * filtered out in SQL since they can never be overdue.
+     */
+    @Query(
+        """
+        SELECT ti.taskId,
+            tm.metaId,
+            tc.completionId,
+            ti.title,
+            ti.description,
+            tc.completionTime AS completed,
+            tm.startTime,
+            tm.endTime,
+            tm.repeatTag,
+            tm.repeatOften,
+            COALESCE(tc.forTime, - 1) AS currentEventTime
+        FROM TaskInfo ti
+        LEFT JOIN TaskMeta tm
+            ON ti.taskId = tm.taskId
+        LEFT JOIN TaskCompletion tc
+            ON tm.metaId = tc.metaId
+                AND ti.taskId = tc.taskId
+                AND (
+                    tm.repeatTag IS NULL
+                    OR tm.repeatOften IS NULL
+                    OR (tc.forTime >= 0 AND tc.forTime <= :before)
+                )
+        WHERE (
+                (
+                    tm.startTime IS NOT NULL
+                    AND tm.startTime >= 0
+                    AND tm.startTime <= :before
+                    AND (tm.repeatTag IS NULL OR tm.repeatOften IS NULL)
+                    AND tc.completionId IS NULL
+                )
+                OR (
+                    tm.repeatTag IS NOT NULL
+                    AND tm.repeatOften IS NOT NULL
+                    AND (tm.endTime IS NULL OR tm.endTime >= 0)
+                    AND (tm.startTime IS NULL OR tm.startTime <= :before)
+                )
+            )
+        ORDER BY tm.startTime, tm.metaId
+    """
+    )
+    fun getOverdueTasks(before: Long): Flow<List<TaskSingle>>
 }

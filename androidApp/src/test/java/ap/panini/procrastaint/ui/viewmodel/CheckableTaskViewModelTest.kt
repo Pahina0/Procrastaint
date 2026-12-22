@@ -155,5 +155,6 @@ class CheckableTaskViewModelTest {
             tagId: Long?,
             includeNoTimeTasks: Boolean
         ): Flow<List<TaskSingle>> = MutableStateFlow(emptyList())
+        override fun getOverdueTasks(before: Long): Flow<List<TaskSingle>> = MutableStateFlow(emptyList())
     }
 }

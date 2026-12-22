@@ -4,8 +4,8 @@ import ap.panini.procrastaint.data.entities.Task
 import ap.panini.procrastaint.data.entities.TaskMeta
 import ap.panini.procrastaint.data.entities.TaskSingle
 import ap.panini.procrastaint.data.repositories.TaskRepository
+import ap.panini.procrastaint.data.repositories.occurrences
 import kotlinx.coroutines.flow.first
-import kotlinx.coroutines.runBlocking
 import kotlinx.datetime.LocalDateTime
 import kotlinx.datetime.TimeZone
 import kotlinx.datetime.format
@@ -71,45 +71,31 @@ class NotificationManager {
     }
 
     /**
-     * Create a notification for the next 24 hrs, calling callback
+     * Create notifications for the upcoming events of a task, calling callback
      *
      * @param task the task to get from
      */
     @OptIn(ExperimentalTime::class)
     internal fun create(task: Task) {
         val now = Clock.System.now().toEpochMilliseconds()
-        val tasks = runBlocking {
-            tasksRepo.getTasks(
-                now,
-                now + HOURS_AHEAD.hours.inWholeMilliseconds,
-                task.taskInfo.taskId
-            ).first()
-        }
-
-        tasks.forEach {
+        task.occurrences(now, now + HOURS_AHEAD.hours.inWholeMilliseconds).forEach {
             create(it)
         }
     }
 
     /**
-     * Delete any upcoming notifications in the next 24 hrs
+     * Delete any upcoming notifications of a task.
+     * Works from the in-memory task, so it also works after the task was removed from the database.
      *
      * @param task
+     * @param after only delete events strictly after this time
      */
     @OptIn(ExperimentalTime::class)
-    internal fun delete(task: Task) {
+    internal fun delete(task: Task, after: Long = Long.MIN_VALUE) {
         val now = Clock.System.now().toEpochMilliseconds()
-        val tasks = runBlocking {
-            tasksRepo.getTasks(
-                now,
-                now + HOURS_AHEAD.hours.inWholeMilliseconds,
-                task.taskInfo.taskId
-            ).first()
-        }
-
-        tasks.forEach {
-            delete(it)
-        }
+        task.occurrences(now, now + HOURS_AHEAD.hours.inWholeMilliseconds)
+            .filter { it.currentEventTime > after }
+            .forEach { delete(it) }
     }
 
     @OptIn(ExperimentalTime::class)
@@ -139,11 +125,9 @@ class NotificationManager {
      *
      */
     @OptIn(ExperimentalTime::class)
-    fun getNextDayNotifications() {
+    suspend fun getNextDayNotifications() {
         val now = Clock.System.now().toEpochMilliseconds()
-        val tasks = runBlocking {
-            tasksRepo.getTasks(now, now + HOURS_AHEAD.hours.inWholeMilliseconds).first()
-        }
+        val tasks = tasksRepo.getTasks(now, now + HOURS_AHEAD.hours.inWholeMilliseconds).first()
 
         if (callback == null) throw NullPointerException("Make sure you initialize `callback`")
 

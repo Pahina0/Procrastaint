@@ -11,6 +11,7 @@ import ap.panini.procrastaint.data.repositories.calendars.GoogleCalendarReposito
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.IO
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
@@ -26,7 +27,8 @@ import kotlin.time.ExperimentalTime
 class NetworkCalendarRepository(
     private val nsDao: NetworkSyncDao,
     private val taskDao: TaskDao,
-    private val googleCalendarRepository: GoogleCalendarRepository
+    private val googleCalendarRepository: GoogleCalendarRepository,
+    private val scope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 ) {
     fun getNetworkSyncItems(): Flow<List<NetworkSyncItem>> = nsDao.getSyncItems()
 
@@ -63,9 +65,7 @@ class NetworkCalendarRepository(
         if (response is CalendarRepository.Response.Success) {
             deleteSyncItem(item)
         } else {
-            CoroutineScope(Dispatchers.IO).launch {
-                nsDao.updateSyncItem(item.copy(failCount = item.failCount + 1))
-            }
+            nsDao.updateSyncItem(item.copy(failCount = item.failCount + 1))
         }
 
         return response
@@ -121,7 +121,7 @@ class NetworkCalendarRepository(
     }
 
     fun deleteSyncItem(item: NetworkSyncItem) {
-        CoroutineScope(Dispatchers.IO).launch {
+        scope.launch {
             nsDao.deleteSyncItem(item)
         }
     }
@@ -145,16 +145,14 @@ class NetworkCalendarRepository(
             }
 
             if (response is CalendarRepository.Response.Error) {
-                CoroutineScope(Dispatchers.IO).launch {
-                    nsDao.insertNetworkSyncItem(
-                        NetworkSyncItem(
-                            time = now,
-                            location = loc,
-                            action = NetworkSyncItem.SyncAction.CREATE_TASK,
-                            taskId = task.taskInfo.taskId
-                        )
+                nsDao.insertNetworkSyncItem(
+                    NetworkSyncItem(
+                        time = now,
+                        location = loc,
+                        action = NetworkSyncItem.SyncAction.CREATE_TASK,
+                        taskId = task.taskInfo.taskId
                     )
-                }
+                )
             }
         }
     }
@@ -174,16 +172,14 @@ class NetworkCalendarRepository(
             }
 
             if (response is CalendarRepository.Response.Error) {
-                CoroutineScope(Dispatchers.IO).launch {
-                    nsDao.insertNetworkSyncItem(
-                        NetworkSyncItem(
-                            time = now,
-                            location = loc,
-                            action = NetworkSyncItem.SyncAction.DELETE_TASK,
-                            taskId = task.taskInfo.taskId
-                        )
+                nsDao.insertNetworkSyncItem(
+                    NetworkSyncItem(
+                        time = now,
+                        location = loc,
+                        action = NetworkSyncItem.SyncAction.DELETE_TASK,
+                        taskId = task.taskInfo.taskId
                     )
-                }
+                )
             }
         }
     }
@@ -203,20 +199,18 @@ class NetworkCalendarRepository(
             }
 
             if (response is CalendarRepository.Response.Error) {
-                CoroutineScope(Dispatchers.IO).launch {
-                    try {
-                        nsDao.insertNetworkSyncItem(
-                            NetworkSyncItem(
-                                time = now,
-                                location = loc,
-                                action = NetworkSyncItem.SyncAction.CHECK,
-                                taskId = task.taskInfo.taskId,
-                                metaId = completion.metaId,
-                                completionId = completion.completionId
-                            )
+                try {
+                    nsDao.insertNetworkSyncItem(
+                        NetworkSyncItem(
+                            time = now,
+                            location = loc,
+                            action = NetworkSyncItem.SyncAction.CHECK,
+                            taskId = task.taskInfo.taskId,
+                            metaId = completion.metaId,
+                            completionId = completion.completionId
                         )
-                    } catch (_: Exception) {
-                    }
+                    )
+                } catch (_: Exception) {
                 }
             }
         }
@@ -237,19 +231,17 @@ class NetworkCalendarRepository(
             }
 
             if (response is CalendarRepository.Response.Error) {
-                CoroutineScope(Dispatchers.IO).launch {
-                    try {
-                        nsDao.insertNetworkSyncItem(
-                            NetworkSyncItem(
-                                time = now,
-                                location = loc,
-                                action = NetworkSyncItem.SyncAction.UNCHECK,
-                                taskId = task.taskInfo.taskId,
-                                metaId = completion.metaId,
-                            )
+                try {
+                    nsDao.insertNetworkSyncItem(
+                        NetworkSyncItem(
+                            time = now,
+                            location = loc,
+                            action = NetworkSyncItem.SyncAction.UNCHECK,
+                            taskId = task.taskInfo.taskId,
+                            metaId = completion.metaId,
                         )
-                    } catch (_: Exception) {
-                    }
+                    )
+                } catch (_: Exception) {
                 }
             }
         }
@@ -269,16 +261,14 @@ class NetworkCalendarRepository(
             }
 
             if (response is CalendarRepository.Response.Error) {
-                CoroutineScope(Dispatchers.IO).launch {
-                    nsDao.insertNetworkSyncItem(
-                        NetworkSyncItem(
-                            time = now,
-                            location = loc,
-                            action = NetworkSyncItem.SyncAction.UPDATE_TASK,
-                            taskId = task.taskInfo.taskId
-                        )
+                nsDao.insertNetworkSyncItem(
+                    NetworkSyncItem(
+                        time = now,
+                        location = loc,
+                        action = NetworkSyncItem.SyncAction.UPDATE_TASK,
+                        taskId = task.taskInfo.taskId
                     )
-                }
+                )
             }
         }
     }

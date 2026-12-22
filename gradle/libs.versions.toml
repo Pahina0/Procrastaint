@@ -33,7 +33,7 @@ serialization = "2.4.10"
 google-services = "4.5.0"
 crashalytics = "3.0.8"
 colorpicker = "1.2.0"
-composeMultiplatform = "1.7.3"
+composeMultiplatform = "1.12.2"
 
 [libraries]
 accompanist-permissions = { module = "com.google.accompanist:accompanist-permissions", version.ref = "accompanistPermissions" }
