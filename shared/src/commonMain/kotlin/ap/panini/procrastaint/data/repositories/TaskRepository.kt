@@ -14,42 +14,78 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.IO
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.combine
-import kotlinx.coroutines.flow.firstOrNull
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.mapLatest
+import kotlinx.coroutines.flow.shareIn
 import kotlinx.coroutines.launch
-import kotlin.math.min
-import kotlin.time.ExperimentalTime
-import kotlin.time.Instant
+
+private const val SharedFlowStopTimeoutMillis = 5_000L
 
 @Suppress("TooManyFunctions")
 open class TaskRepository(
     private val taskDao: TaskDao,
     private val calendar: NetworkCalendarRepository? = null,
     private val notificationManager: NotificationManager? = null,
-    private val callbacks: List<RepositoryCallback> = emptyList()
+    private val callbacks: List<RepositoryCallback> = emptyList(),
+    private val scope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 ) {
 
+    // One upstream query per table no matter how many screens observe tags.
+    // replayExpirationMillis = 0 drops the cached value once nobody listens, so a new subscriber never sees stale tags.
+    private val sharing = SharingStarted.WhileSubscribed(
+        stopTimeoutMillis = SharedFlowStopTimeoutMillis,
+        replayExpirationMillis = 0
+    )
+
+    private val sharedTags: Flow<List<TaskTag>> = taskDao.getTags().shareIn(scope, sharing, replay = 1)
+
+    private val sharedTaskTagsMap: Flow<Map<Long, List<TaskTag>>> =
+        combine(sharedTags, taskDao.getTagCrossRefs()) { tags, refs ->
+            val tagById = tags.associateBy { it.tagId }
+            refs.groupBy({ it.taskId }, { tagById[it.tagId] })
+                .mapValues { (_, tagList) -> tagList.filterNotNull() }
+        }.shareIn(scope, sharing, replay = 1)
+
+    private fun notifyDataChanged() {
+        if (callbacks.isEmpty()) return
+        scope.launch { callbacks.forEach { it.onDataChanged() } }
+    }
+
+    /**
+     * Fixes invalid tag colors before they are written.
+     */
+    private fun TaskTag.validated(): TaskTag =
+        if (toRgbOrNull() == null) copy(color = TaskTag.generateRandomColor()) else this
+
+    private fun Task.withValidatedTags(): Task = copy(tags = tags.map { it.validated() })
+
+    /**
+     * Notification and calendar updates after a task is inserted
+     */
+    private suspend fun afterInsert(id: Long) {
+        val updatedTask = getTaskOrNull(id) ?: return
+        notificationManager?.create(updatedTask)
+        calendar?.createTask(updatedTask)
+    }
+
+    /**
+     * Notification and calendar updates after a task is deleted.
+     * Uses the in-memory [task] because its rows are already gone.
+     */
+    private suspend fun afterDelete(task: Task) {
+        notificationManager?.delete(task)
+        calendar?.deleteTask(task)
+    }
+
     open suspend fun insertTask(tasks: Task): Boolean {
-        val id = taskDao.insertTaskInfo(tasks.taskInfo)
+        val id = taskDao.insertFullTask(tasks.withValidatedTags())
 
-        tasks.tags.forEach {
-            val tagId = upsertTaskTag(it)
-            upsertTaskTagCrossRef(TaskTagCrossRef(id, tagId))
-        }
-
-        tasks.meta.forEach {
-            taskDao.insertTaskMeta(it.copy(taskId = id))
-        }
-
-        CoroutineScope(Dispatchers.IO).launch {
-            val updatedTask = getTask(id)
-            notificationManager?.create(updatedTask)
-            calendar?.createTask(updatedTask)
-            callbacks.forEach { it.onDataChanged() }
-        }
+        scope.launch { afterInsert(id) }
+        notifyDataChanged()
 
         return true
     }
@@ -57,7 +93,7 @@ open class TaskRepository(
     suspend fun getTask(id: Long): Task = taskDao.getTask(id)
     suspend fun getTaskOrNull(id: Long): Task? = taskDao.getTaskOrNull(id)
 
-    open fun getTags(): Flow<List<TaskTag>> = taskDao.getTags()
+    open fun getTags(): Flow<List<TaskTag>> = sharedTags
     suspend fun getTagOrNull(title: String): TaskTag? = taskDao.getTagOrNull(title)
     suspend fun getTag(id: Long): TaskTag = taskDao.getTag(id)
 
@@ -66,11 +102,7 @@ open class TaskRepository(
 
     suspend fun upsertTaskTag(tag: TaskTag): Long {
         // check if valid color
-        val tag = if (tag.toRgbOrNull() == null) {
-            tag.copy(color = TaskTag.generateRandomColor())
-        } else {
-            tag
-        }
+        val tag = tag.validated()
 
         if (tag.tagId != 0L) {
             taskDao.updateTag(tag)
@@ -82,17 +114,19 @@ open class TaskRepository(
 
     suspend fun deleteTag(tag: TaskTag) {
         taskDao.deleteTag(tag)
-        callbacks.forEach { it.onDataChanged() }
+        notifyDataChanged()
     }
 
     open suspend fun deleteTagWithTasks(tag: TaskTag) {
         val tasks = taskDao.getTaskTagCrossRef(tag.tagId)
-        deleteTag(tag)
+        taskDao.deleteTag(tag)
 
         for (task in tasks) {
-            deleteTask(task.taskId)
+            val fullTask = getTaskOrNull(task.taskId) ?: continue
+            taskDao.deleteFullTask(fullTask.taskInfo)
+            scope.launch { afterDelete(fullTask) }
         }
-        callbacks.forEach { it.onDataChanged() }
+        notifyDataChanged()
     }
 
     open suspend fun editTask(newTask: Task) {
@@ -105,9 +139,13 @@ open class TaskRepository(
                 o.repeatOften != n.repeatOften || o.repeatTag != n.repeatTag || o.startTime != n.startTime
             }
         ) {
-            deleteTask(oldTask)
-            insertTask(newTask)
-            callbacks.forEach { it.onDataChanged() }
+            // the schedule changed, so the task is rebuilt in one transaction
+            val id = taskDao.replaceFullTask(oldTask.taskInfo, newTask.withValidatedTags())
+            scope.launch {
+                afterDelete(oldTask)
+                afterInsert(id)
+            }
+            notifyDataChanged()
             return
         }
 
@@ -123,7 +161,7 @@ open class TaskRepository(
 
         calendar?.updateTask(newTask)
 
-        callbacks.forEach { it.onDataChanged() }
+        notifyDataChanged()
     }
 
     /**
@@ -132,25 +170,22 @@ open class TaskRepository(
      * @param task
      */
     open suspend fun removeFutureRepeats(task: Task, from: Long = Date.getTime()) {
-        editTask(task.copy(meta = task.meta.map { it.copy(endTime = from) }))
+        // cancel already scheduled notifications for the repeats being removed
+        notificationManager?.delete(task, after = from)
+        editTask(task, task.copy(meta = task.meta.map { it.copy(endTime = from) }))
     }
 
     open suspend fun deleteTask(task: Task) {
-        taskDao.deleteTask(task.taskInfo)
-        taskDao.deleteTagsCrossRef(task.taskInfo.taskId) // deletes tags
+        taskDao.deleteFullTask(task.taskInfo)
 
-        CoroutineScope(Dispatchers.IO).launch {
-            notificationManager?.delete(task)
-            calendar?.deleteTask(task)
-            callbacks.forEach { it.onDataChanged() }
-        }
+        scope.launch { afterDelete(task) }
+        notifyDataChanged()
     }
 
     suspend fun getTagStartingWith(title: String) = taskDao.getTagsStarting(title)
 
     open suspend fun deleteTask(taskId: Long) {
         deleteTask(getTask(taskId))
-        callbacks.forEach { it.onDataChanged() }
     }
 
     open suspend fun completeTask(task: TaskSingle, completionTime: Long = Date.getTime()) {
@@ -169,18 +204,14 @@ open class TaskRepository(
             taskCompletion
         )
 
-        CoroutineScope(Dispatchers.IO).launch {
-            val task = getTask(taskCompletion.taskId)
-            getTasks(
-                taskCompletion.forTime,
-                taskCompletion.forTime,
-                taskCompletion.taskId
-            ).firstOrNull()?.firstOrNull()?.let {
-                notificationManager?.delete(it)
-            }
+        scope.launch {
+            val task = getTaskOrNull(taskCompletion.taskId) ?: return@launch
+            val occurrence = task.occurrences(taskCompletion.forTime, taskCompletion.forTime)
+                .firstOrNull { it.metaId == taskCompletion.metaId }
+            occurrence?.let { notificationManager?.delete(it) }
             calendar?.addCompletion(task, taskCompletion.copy(completionId = id))
-            callbacks.forEach { it.onDataChanged() }
         }
+        notifyDataChanged()
     }
 
     open suspend fun removeCompletion(taskCompletion: TaskCompletion) {
@@ -188,26 +219,17 @@ open class TaskRepository(
             taskCompletion
         )
 
-        CoroutineScope(Dispatchers.IO).launch {
-            val task = getTask(taskCompletion.taskId)
-            getTasks(
-                taskCompletion.forTime,
-                taskCompletion.forTime,
-                taskCompletion.taskId
-            ).firstOrNull()?.firstOrNull()?.let {
-                notificationManager?.create(it)
-            }
+        scope.launch {
+            val task = getTaskOrNull(taskCompletion.taskId) ?: return@launch
+            val occurrence = task.occurrences(taskCompletion.forTime, taskCompletion.forTime)
+                .firstOrNull { it.metaId == taskCompletion.metaId }
+            occurrence?.let { notificationManager?.create(it) }
             calendar?.removeCompletion(task, taskCompletion)
-            callbacks.forEach { it.onDataChanged() }
         }
+        notifyDataChanged()
     }
 
-    fun getTaskTagsMap(): Flow<Map<Long, List<TaskTag>>> =
-        combine(taskDao.getTags(), taskDao.getTagCrossRefs()) { tags, refs ->
-            val tagById = tags.associateBy { it.tagId }
-            refs.groupBy({ it.taskId }, { tagById[it.tagId] })
-                .mapValues { (_, tagList) -> tagList.filterNotNull() }
-        }
+    fun getTaskTagsMap(): Flow<Map<Long, List<TaskTag>>> = sharedTaskTagsMap
 
     open fun getTasks(
         from: Long = Date.getTodayStart(),
@@ -217,21 +239,18 @@ open class TaskRepository(
         maxRepetition: Long = Long.MAX_VALUE,
         includeNoTimeTasks: Boolean = false
     ): Flow<List<TaskSingle>> =
-        combine(
-            taskDao.getTasks(from, to, taskId, tagId, includeNoTimeTasks),
-            getTaskTagsMap()
-        ) { rawTasks, tagMap ->
-            Pair(rawTasks, tagMap)
-        }.organize(
+        taskDao.getTasks(from, to, taskId, tagId, includeNoTimeTasks).organize(
             from = from,
             to = to ?: Long.MAX_VALUE,
             maxRepetition = maxRepetition
         )
 
     open fun getOverdueTasks(before: Long): Flow<List<TaskSingle>> =
-        getTasks(from = 0, to = before).map { tasks ->
-            tasks.filter { it.completed == null && it.currentEventTime < before }
-        }
+        taskDao.getOverdueTasks(before)
+            .organize(from = 0, to = before)
+            .map { tasks ->
+                tasks.filter { it.completed == null && it.currentEventTime < before }
+            }
 
     private suspend fun rescheduleNonRecurringTask(taskSingle: TaskSingle, targetDate: Long) {
         val originalTask = getTaskOrNull(taskSingle.taskId) ?: return
@@ -247,7 +266,7 @@ open class TaskRepository(
         }
         val updatedTask = originalTask.copy(meta = updatedMeta)
         calendar?.updateTask(updatedTask)
-        callbacks.forEach { it.onDataChanged() }
+        notifyDataChanged()
     }
 
     private suspend fun rescheduleRecurringTask(taskSingle: TaskSingle, targetDate: Long) {
@@ -288,93 +307,18 @@ open class TaskRepository(
     }
 
     /**
-     * Get all repetitions in a tasks given a single task
-     *
-     * @param from
-     * @param to
-     * @param maxRepetition
-     * @param completed
-     * @return the list of all tasks that can be generated from that 1 task
-     */
-    @OptIn(ExperimentalTime::class)
-    private fun TaskSingle.getAllTasks(
-        from: Long,
-        to: Long,
-        maxRepetition: Long,
-        completed: Map<Long, MutableMap<Long, Long>>
-    ): List<TaskSingle> {
-        val effectiveStartTime = startTime ?: Date.getTodayStart()
-        if (repeatOften == null || repeatTag == null) {
-            return listOf(
-                copy(
-                    currentEventTime = startTime ?: 0
-                )
-            )
-        }
-
-        val items = mutableListOf<TaskSingle>()
-        val toTime = Instant.fromEpochMilliseconds(min(endTime ?: to, to))
-        var curTime = Instant.fromEpochMilliseconds(effectiveStartTime)
-
-        var timesDuped = 0L
-
-        val fromTime = Instant.fromEpochMilliseconds(from)
-        while (curTime < fromTime) {
-            curTime = repeatTag.incrementBy(curTime, repeatOften)
-        }
-
-        while (curTime <= toTime && timesDuped <= maxRepetition) {
-            val isCompleted =
-                curTime.toEpochMilliseconds() in (completed[taskId]?.keys ?: emptySet())
-            items += copy(
-                currentEventTime = curTime.toEpochMilliseconds(),
-                completed = if (isCompleted) {
-                    curTime.toEpochMilliseconds()
-                } else {
-                    ++timesDuped
-                    null
-                },
-                completionId = completed[taskId]?.get(curTime.toEpochMilliseconds()) ?: 0
-            )
-
-            curTime = repeatTag.incrementBy(curTime, repeatOften)
-        }
-
-        return items
-    }
-
-    /**
-     * Organizes a list of tasks by grouping them by time and generating all its repeating parts
+     * Expands task rows into every occurrence in the window, attaching tags
      *
      * @param from
      * @param to
      * @param maxRepetition
      */
     @OptIn(ExperimentalCoroutinesApi::class)
-    private fun Flow<Pair<List<TaskSingle>, Map<Long, List<TaskTag>>>>.organize(
+    private fun Flow<List<TaskSingle>>.organize(
         from: Long,
         to: Long = Long.MAX_VALUE,
         maxRepetition: Long = Long.MAX_VALUE
-    ) = this.mapLatest { (list, tagMap) ->
-        val filteredList = mutableListOf<TaskSingle>()
-
-        // task id to a list of all the completed times to the completed id
-        val completed = mutableMapOf<Long, MutableMap<Long, Long>>()
-        for (task in list) {
-            // saves all the completed into a map
-            if (task.completed != null) {
-                completed.getOrPut(task.taskId) { mutableMapOf() }[task.currentEventTime] =
-                    task.completionId
-            }
-
-            // saves all the unique tasks with their preloaded tags
-            if (filteredList.isEmpty() || task.metaId != filteredList.last().metaId) {
-                filteredList += task.copy(tags = tagMap[task.taskId] ?: emptyList())
-            }
-        }
-
-        filteredList.map { task ->
-            task.getAllTasks(from, to, maxRepetition, completed)
-        }.flatten().sortedBy { it.currentEventTime }
-    }
+    ): Flow<List<TaskSingle>> =
+        combine(this, sharedTaskTagsMap) { rows, tagMap -> rows to tagMap }
+            .mapLatest { (rows, tagMap) -> expandTaskRows(rows, tagMap, from, to, maxRepetition) }
 }

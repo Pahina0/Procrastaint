@@ -12,9 +12,11 @@ import ap.panini.procrastaint.data.models.ResolvedDateTimeFormat
 import ap.panini.procrastaint.data.models.TimeFormatMode
 import ap.panini.procrastaint.util.SystemDateTimeProvider
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.runBlocking
+import kotlin.concurrent.Volatile
 import kotlin.uuid.ExperimentalUuidApi
 import kotlin.uuid.Uuid
 
@@ -73,12 +75,25 @@ open class PreferenceRepository(
     }
 
     /**
-     * Get uuid unique to the user and app
+     * Maps preferences to a value, only emitting when that value changes.
+     * Without this every DataStore write (e.g. a Google token refresh) re-emits every setting.
+     */
+    private fun <T> observe(transform: suspend (Preferences) -> T): Flow<T> =
+        dataStore.data.map(transform).distinctUntilChanged()
+
+    @Volatile
+    private var cachedUuid: String? = null
+
+    /**
+     * Get uuid unique to the user and app.
+     * Only the first call reads DataStore; the value never changes afterwards.
      *
      * @return
      */
+    fun getUuid(): String = cachedUuid ?: loadUuid().also { cachedUuid = it }
+
     @OptIn(ExperimentalUuidApi::class)
-    fun getUuid(): String =
+    private fun loadUuid(): String =
         runBlocking {
             val id = dataStore.data.map {
                 it[stringPreferencesKey("UUID")]
@@ -93,7 +108,7 @@ open class PreferenceRepository(
             generatedId
         }
 
-    fun getString(key: String): Flow<String> = dataStore.data.map {
+    fun getString(key: String): Flow<String> = observe {
         it[stringPreferencesKey(key)] ?: stringPreference[key]!!
     }
 
@@ -101,7 +116,7 @@ open class PreferenceRepository(
         dataStore.edit { it[stringPreferencesKey(key)] = value }
     }
 
-    fun getBoolean(key: String): Flow<Boolean> = dataStore.data.map {
+    fun getBoolean(key: String): Flow<Boolean> = observe {
         it[booleanPreferencesKey(key)] ?: boolPreference[key]!!
     }
 
@@ -109,7 +124,7 @@ open class PreferenceRepository(
         dataStore.edit { it[booleanPreferencesKey(key)] = value }
     }
 
-    fun getShowCompletedTasks(): Flow<Boolean> = dataStore.data.map { preferences ->
+    fun getShowCompletedTasks(): Flow<Boolean> = observe { preferences ->
         preferences[booleanPreferencesKey(SHOW_COMPLETED_TASKS)] ?: boolPreference[SHOW_COMPLETED_TASKS]!!
     }
 
@@ -119,7 +134,7 @@ open class PreferenceRepository(
         }
     }
 
-    fun getShowIncompleteTasks(): Flow<Boolean> = dataStore.data.map { preferences ->
+    fun getShowIncompleteTasks(): Flow<Boolean> = observe { preferences ->
         preferences[booleanPreferencesKey(SHOW_INCOMPLETE_TASKS)] ?: boolPreference[SHOW_INCOMPLETE_TASKS]!!
     }
 
@@ -129,7 +144,7 @@ open class PreferenceRepository(
         }
     }
 
-    fun getShowProcrastaintTasks(): Flow<Boolean> = dataStore.data.map { preferences ->
+    fun getShowProcrastaintTasks(): Flow<Boolean> = observe { preferences ->
         preferences[booleanPreferencesKey(SHOW_PROCRASTAINT_TASKS)] ?: boolPreference[SHOW_PROCRASTAINT_TASKS]!!
     }
 
@@ -139,7 +154,7 @@ open class PreferenceRepository(
         }
     }
 
-    open fun getShowDeviceCalendar(): Flow<Boolean> = dataStore.data.map { preferences ->
+    open fun getShowDeviceCalendar(): Flow<Boolean> = observe { preferences ->
         preferences[booleanPreferencesKey(SHOW_DEVICE_CALENDAR)] ?: boolPreference[SHOW_DEVICE_CALENDAR]!!
     }
 
@@ -149,7 +164,7 @@ open class PreferenceRepository(
         }
     }
 
-    fun getShowGoogleCalendar(): Flow<Boolean> = dataStore.data.map { preferences ->
+    fun getShowGoogleCalendar(): Flow<Boolean> = observe { preferences ->
         preferences[booleanPreferencesKey(SHOW_GOOGLE_CALENDAR)] ?: boolPreference[SHOW_GOOGLE_CALENDAR]!!
     }
 
@@ -159,11 +174,11 @@ open class PreferenceRepository(
         }
     }
 
-    fun getTimeFormatMode(): Flow<TimeFormatMode> = dataStore.data.map { preferences ->
+    fun getTimeFormatMode(): Flow<TimeFormatMode> = observe { preferences ->
         extractTimeFormatMode(preferences)
     }
 
-    fun getDateFormatMode(): Flow<DateFormatMode> = dataStore.data.map { preferences ->
+    fun getDateFormatMode(): Flow<DateFormatMode> = observe { preferences ->
         extractDateFormatMode(preferences)
     }
 
@@ -179,14 +194,15 @@ open class PreferenceRepository(
         }
     }
 
-    fun getResolvedDateTimeFormat(): Flow<ResolvedDateTimeFormat> = dataStore.data.map { preferences ->
+    fun getResolvedDateTimeFormat(): Flow<ResolvedDateTimeFormat> = observe { preferences ->
         ResolvedDateTimeFormat(
             use24Hour = resolveTimeFormat(preferences),
             useEuropeanDate = resolveDateFormat(preferences)
         )
     }
 
-    fun getKwhenConfig(): Flow<ENConfig> = dataStore.data.map { preferences ->
+    // relativeTo is fixed at 0 so equal settings compare equal; Parser sets the real time when parsing
+    fun getKwhenConfig(): Flow<ENConfig> = observe { preferences ->
         ENConfig(
             morning = preferences[intPreferencesKey(KWHEN_MORNING_HOUR)]
                 ?: intPreference[KWHEN_MORNING_HOUR]!!,
@@ -197,7 +213,8 @@ open class PreferenceRepository(
             night = preferences[intPreferencesKey(KWHEN_NIGHT_HOUR)]
                 ?: intPreference[KWHEN_NIGHT_HOUR]!!,
             use24 = resolveTimeFormat(preferences),
-            useEuropeanDate = resolveDateFormat(preferences)
+            useEuropeanDate = resolveDateFormat(preferences),
+            relativeTo = 0L
         )
     }
 

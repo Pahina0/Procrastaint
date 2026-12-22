@@ -26,9 +26,10 @@ import ap.panini.procrastaint.data.entities.TaskTagCrossRef
         TaskTagCrossRef::class,
         NetworkSyncItem::class
     ],
-    version = 3,
+    version = 4,
     autoMigrations = [
-        AutoMigration(from = 1, to = 2)
+        AutoMigration(from = 1, to = 2),
+        AutoMigration(from = 3, to = 4)
     ]
 )
 @ConstructedBy(ProcrastaintDatabaseConstructor::class)

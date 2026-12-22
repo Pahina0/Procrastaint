@@ -180,8 +180,15 @@ class FakeTaskDao : TaskDao {
         return tagCrossRefs.any { it.taskId == taskId && it.tagId == tagId }
     }
 
-    private fun buildTaskSingles(info: TaskInfo, meta: TaskMeta): List<TaskSingle> {
-        val comps = taskCompletions.values.filter { it.taskId == info.taskId && it.metaId == meta.metaId }
+    /**
+     * Mirrors the SQL join: completions of repeating tasks are only joined inside [from, to].
+     */
+    private fun buildTaskSingles(info: TaskInfo, meta: TaskMeta, from: Long, to: Long?): List<TaskSingle> {
+        val repeats = meta.repeatTag != null && meta.repeatOften != null
+        val comps = taskCompletions.values.filter {
+            it.taskId == info.taskId && it.metaId == meta.metaId &&
+                (!repeats || (it.forTime >= from && (to == null || it.forTime <= to)))
+        }
         if (comps.isEmpty()) {
             return listOf(
                 TaskSingle(
@@ -230,10 +237,22 @@ class FakeTaskDao : TaskDao {
                     .filter { it.taskId == info.taskId }
                     .filter { matchesTime(it, from, to, includeNoTimeTasks) }
                     .filter { matchesTag(info.taskId, tagId) }
-                    .flatMap { meta -> buildTaskSingles(info, meta) }
+                    .flatMap { meta -> buildTaskSingles(info, meta, from, to) }
             }
-            .sortedBy { it.startTime }
+            .sortedWith(compareBy({ it.startTime }, { it.metaId }))
     }
+
+    var overdueQueries = 0
+
+    override fun getOverdueTasks(before: Long): Flow<List<TaskSingle>> {
+        overdueQueries++
+        return getTasks(0, before, null, null, false).map { rows ->
+            // completed non-repeating tasks never leave SQL
+            rows.filter { (it.repeatTag != null && it.repeatOften != null) || it.completed == null }
+        }
+    }
+
+    fun completionCount() = taskCompletions.size
 }
 
 class TaskRepositoryTest {

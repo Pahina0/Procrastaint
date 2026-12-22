@@ -5,6 +5,10 @@ import android.content.Context
 import android.content.Intent
 import ap.panini.procrastaint.notification.NotificationAlarmReceiver
 import ap.panini.procrastaint.notifications.NotificationManager
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.launch
 import org.koin.core.component.KoinComponent
 import org.koin.core.component.inject
 
@@ -21,6 +25,15 @@ class BootBroadcastReceiver : BroadcastReceiver(), KoinComponent {
 
         notificationManager.callback =
             { NotificationAlarmReceiver.notificationCallback(it, context) }
-        notificationManager.getNextDayNotifications()
+
+        // read the database off the main thread
+        val pendingResult = goAsync()
+        CoroutineScope(SupervisorJob() + Dispatchers.IO).launch {
+            try {
+                notificationManager.getNextDayNotifications()
+            } finally {
+                pendingResult.finish()
+            }
+        }
     }
 }

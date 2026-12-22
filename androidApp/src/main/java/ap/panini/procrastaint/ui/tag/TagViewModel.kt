@@ -4,18 +4,27 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import ap.panini.procrastaint.data.entities.TaskCompletion
 import ap.panini.procrastaint.data.entities.TaskSingle
+import ap.panini.procrastaint.data.entities.TaskTag
 import ap.panini.procrastaint.data.repositories.TaskRepository
 import ap.panini.procrastaint.util.Date
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.runBlocking
+
+private const val SubscriptionStopTimeoutMillis = 5_000L
 
 class TagViewModel(
     tagId: Long,
     private val db: TaskRepository
 ) : ViewModel() {
-    val tag = runBlocking { db.getTag(tagId) }
+    // read from the shared tag stream instead of blocking the main thread on the database
+    val tag: StateFlow<TaskTag?> = db.getTags()
+        .map { tags -> tags.firstOrNull { it.tagId == tagId } }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(SubscriptionStopTimeoutMillis), null)
+
     private val tasks: Flow<List<TaskSingle>> =
         db.getTasks(from = 0, maxRepetition = 6, tagId = tagId, includeNoTimeTasks = true)
 
@@ -49,12 +58,14 @@ class TagViewModel(
     }
 
     fun onDelete() {
+        val tag = tag.value ?: return
         viewModelScope.launch {
             db.deleteTag(tag)
         }
     }
 
     fun onDeleteWithTasks() {
+        val tag = tag.value ?: return
         viewModelScope.launch {
             db.deleteTagWithTasks(tag)
         }

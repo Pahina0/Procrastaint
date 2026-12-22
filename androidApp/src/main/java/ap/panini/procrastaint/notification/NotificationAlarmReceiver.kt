@@ -14,10 +14,14 @@ import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationCompat.EXTRA_NOTIFICATION_ID
 import androidx.core.app.NotificationManagerCompat
 import ap.panini.procrastaint.R
+import ap.panini.procrastaint.data.entities.Task
 import ap.panini.procrastaint.data.repositories.TaskRepository
 import ap.panini.procrastaint.notifications.NotificationManager
 import ap.panini.procrastaint.ui.MainActivity
-import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.launch
 import org.koin.core.component.KoinComponent
 import org.koin.core.component.inject
 
@@ -35,9 +39,28 @@ class NotificationAlarmReceiver : BroadcastReceiver(), KoinComponent {
 
         if (failed) return
 
-        // sometimes the task doesn't exist when received?
-        val task = runBlocking { taskRepo.getTaskOrNull(taskId) } ?: return
+        // read the database off the main thread
+        val pendingResult = goAsync()
+        CoroutineScope(SupervisorJob() + Dispatchers.IO).launch {
+            try {
+                // sometimes the task doesn't exist when received?
+                val task = taskRepo.getTaskOrNull(taskId) ?: return@launch
+                showNotification(context, task, taskId, taskTime, taskUuid, taskMetaId)
+            } finally {
+                pendingResult.finish()
+            }
+        }
+    }
 
+    @Suppress("LongParameterList")
+    private fun showNotification(
+        context: Context,
+        task: Task,
+        taskId: Long,
+        taskTime: Long,
+        taskUuid: Int,
+        taskMetaId: Long
+    ) {
         val completeIntent = Intent(context, NotificationReceiver::class.java).apply {
             action = NotificationReceiver.ACTION_COMPLETE_TASK
             putExtra(EXTRA_NOTIFICATION_ID, taskUuid)

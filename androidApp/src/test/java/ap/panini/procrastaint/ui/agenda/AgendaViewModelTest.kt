@@ -188,13 +188,14 @@ class AgendaViewModelTest {
         val viewModel = createViewModel()
         val tag = TaskTag(displayTitle = "Work", title = "work", info = "", color = "#FF0000", tagId = 1L)
 
-        fakeTaskDao.existingTag = null
+        // isValidTag reads the tags already loaded into the UI state instead of the database
+        fakeTaskRepository.tagsFlow.value = emptyList()
         assertTrue(viewModel.isValidTag(tag))
 
-        fakeTaskDao.existingTag = tag
+        fakeTaskRepository.tagsFlow.value = listOf(tag)
         assertTrue(viewModel.isValidTag(tag))
 
-        fakeTaskDao.existingTag = tag.copy(tagId = 2L)
+        fakeTaskRepository.tagsFlow.value = listOf(tag.copy(tagId = 2L))
         assertFalse(viewModel.isValidTag(tag))
     }
 
@@ -239,7 +240,9 @@ class AgendaViewModelTest {
         // Day 1: Task 1 and 2 are scheduled, none are overdue (< day1Start)
         assertEquals(0, viewModel.uiState.value.overdueTasks.size)
         assertEquals(day1Start, fakeTaskRepository.lastOverdueBefore)
-        assertTrue(fakeTaskRepository.getTasksCalls.any { it.first == day1Start })
+        // one query covers both the agenda window and the focused month, so it must include today
+        assertTrue(fakeTaskRepository.getTasksCalls.any { it.covers(day1Start) })
+        assertEquals(2, viewModel.uiState.value.scheduledTasksByDate.values.sumOf { it.size })
 
         // Midnight rollover: simulatedToday becomes day2Start
         simulatedToday = day2Start
@@ -249,7 +252,10 @@ class AgendaViewModelTest {
         assertEquals(1, viewModel.uiState.value.overdueTasks.size)
         assertEquals("Task on Day 1", viewModel.uiState.value.overdueTasks.first().title)
         assertEquals(day2Start, fakeTaskRepository.lastOverdueBefore)
-        assertTrue(fakeTaskRepository.getTasksCalls.any { it.first == day2Start })
+        assertTrue(fakeTaskRepository.getTasksCalls.any { it.covers(day2Start) })
+        // Day 1's task is no longer in the agenda window
+        val scheduledAfter = viewModel.uiState.value.scheduledTasksByDate.values.flatten()
+        assertEquals(listOf("Task on Day 2"), scheduledAfter.map { it.title })
     }
 
     @Test
@@ -293,6 +299,8 @@ class AgendaViewModelTest {
         assertFalse(viewModel.uiState.value.externalEventsByDate.isEmpty())
         assertEquals(1, viewModel.uiState.value.externalEventsByDate[eventDay]?.size)
     }
+
+    private fun Pair<Long, Long?>.covers(time: Long) = first <= time && (second ?: Long.MAX_VALUE) >= time
 
     private fun createTask(
         id: Long,
@@ -421,5 +429,7 @@ class AgendaViewModelTest {
             tagId: Long?,
             includeNoTimeTasks: Boolean
         ): Flow<List<TaskSingle>> = MutableStateFlow(emptyList())
+
+        override fun getOverdueTasks(before: Long): Flow<List<TaskSingle>> = MutableStateFlow(emptyList())
     }
 }
