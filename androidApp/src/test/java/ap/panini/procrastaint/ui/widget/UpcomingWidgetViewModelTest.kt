@@ -227,6 +227,17 @@ class UpcomingWidgetViewModelTest {
         assertEquals(before.days, after.days)
     }
 
+    @Test
+    fun testPreviewStateShowsMissedTodayAndTomorrow() {
+        val state = previewState(clock, zone)
+
+        assertEquals(todayStart, state.todayStart)
+        assertEquals(listOf("Reply to landlord"), state.overdue.map { it.task.title })
+        assertEquals(listOf("Today", "Tomorrow"), state.days.map { it.label })
+        assertEquals(listOf("Gym", "Do laundry"), state.days.first().rows.map { it.task.title })
+        assertEquals("Yesterday · 6:00PM", state.overdue.single().timeLabel)
+    }
+
     private fun createTask(
         id: Long,
         title: String,

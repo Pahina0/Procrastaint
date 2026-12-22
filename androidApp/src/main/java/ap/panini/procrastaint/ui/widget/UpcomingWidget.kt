@@ -24,6 +24,7 @@ import androidx.glance.action.clickable
 import androidx.glance.appwidget.CheckBox
 import androidx.glance.appwidget.GlanceAppWidget
 import androidx.glance.appwidget.GlanceAppWidgetReceiver
+import androidx.glance.appwidget.PreviewSizeMode
 import androidx.glance.appwidget.SizeMode
 import androidx.glance.appwidget.action.actionRunCallback
 import androidx.glance.appwidget.appWidgetBackground
@@ -82,6 +83,18 @@ class UpcomingWidget(private val viewModel: UpcomingWidgetViewModel) : GlanceApp
         provideContent {
             GlanceTheme {
                 val state by viewModel.uiState.collectAsState()
+                WidgetContent(state)
+            }
+        }
+    }
+
+    override val previewSizeMode: PreviewSizeMode = SizeMode.Responsive(setOf(CompactSize, RegularSize))
+
+    /** Live sample shown in the launcher's widget picker on Android 15+. */
+    override suspend fun providePreview(context: Context, widgetCategory: Int) {
+        val state = previewState()
+        provideContent {
+            GlanceTheme {
                 WidgetContent(state)
             }
         }

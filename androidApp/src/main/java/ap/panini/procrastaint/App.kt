@@ -15,6 +15,7 @@ import ap.panini.procrastaint.notification.Notifications
 import ap.panini.procrastaint.notifications.NotificationManager
 import ap.panini.procrastaint.services.NotificationWorker
 import ap.panini.procrastaint.services.SyncWorker
+import ap.panini.procrastaint.ui.widget.WidgetPreviewPublisher
 import ap.panini.procrastaint.ui.widget.WidgetRefresher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -24,6 +25,7 @@ import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.launchIn
 import kotlinx.coroutines.flow.merge
 import kotlinx.coroutines.flow.onEach
+import kotlinx.coroutines.launch
 import org.koin.android.ext.android.inject
 import org.koin.android.ext.koin.androidContext
 import org.koin.androidx.workmanager.koin.workManagerFactory
@@ -68,6 +70,8 @@ class App : Application() {
         )
             .onEach { refresher.requestRefresh() }
             .launchIn(appScope)
+
+        appScope.launch { WidgetPreviewPublisher.publishIfNeeded(this@App) }
     }
 
     companion object {

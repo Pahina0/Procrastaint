@@ -109,7 +109,8 @@ class UpcomingWidgetViewModel(
             upcomingTasks,
             recentlyCompletedInternal
         ) { todayStart, revision, overdue, upcoming, completed ->
-            buildState(todayStart, revision, overdue, upcoming, completed)
+            buildUpcomingWidgetState(todayStart, overdue, upcoming, completed, timeZone())
+                .copy(revision = revision)
         }.stateIn(
             scope = viewModelScope,
             started = SharingStarted.WhileSubscribed(SubscriptionStopTimeoutMillis),
@@ -148,63 +149,6 @@ class UpcomingWidgetViewModel(
             .toEpochMilliseconds()
     }
 
-    private fun buildState(
-        todayStart: Long,
-        revision: Long,
-        overdue: List<TaskSingle>,
-        upcoming: List<TaskSingle>,
-        completed: Set<Pair<Long, Long>>
-    ): UpcomingWidgetUiState {
-        val zone = timeZone()
-        // Labels are relative to the state's own day, never to whenever the widget happens to compose.
-        val dayClock = FixedClock(Instant.fromEpochMilliseconds(todayStart))
-        val today = dayClock.now().toLocalDateTime(zone).date
-
-        // Right after midnight the upcoming query may briefly still hold yesterday's tasks:
-        // treat anything before today as missed so the sections never disagree with the header.
-        val (stale, current) = upcoming.partition { it.currentEventTime < todayStart }
-        val missed = (overdue + stale.filter { it.completed == null })
-            .filter { it.currentEventTime < todayStart }
-            .distinctBy { it.key() }
-            .sortedBy { it.currentEventTime }
-            .map { task ->
-                WidgetTaskRow(
-                    task = task,
-                    timeLabel = "${formatOverdueAge(task.currentEventTime, zone, dayClock)} · " +
-                        task.currentEventTime.formatMilliseconds(TimeOnly, smart = false),
-                    isCompleted = task.isCompleted(completed)
-                )
-            }
-
-        val days = current
-            .sortedBy { it.currentEventTime }
-            .groupBy { Instant.fromEpochMilliseconds(it.currentEventTime).toLocalDateTime(zone).date }
-            .map { (date, tasks) ->
-                val rows = tasks.map { task ->
-                    WidgetTaskRow(
-                        task = task,
-                        timeLabel = task.currentEventTime.formatMilliseconds(TimeOnly, smart = false),
-                        isCompleted = task.isCompleted(completed)
-                    )
-                }
-                val dateMillis = date.atStartOfDayIn(zone).toEpochMilliseconds()
-                WidgetDaySection(
-                    dateMillis = dateMillis,
-                    label = formatAgendaHeaderDate(dateMillis, timeZone = zone, clock = dayClock),
-                    isToday = date == today,
-                    remainingCount = rows.count { !it.isCompleted },
-                    rows = rows
-                )
-            }
-
-        return UpcomingWidgetUiState(
-            todayStart = todayStart,
-            revision = revision,
-            overdue = missed,
-            days = days
-        )
-    }
-
     private fun findTask(tasks: List<TaskSingle>, taskId: Long, eventTime: Long?): TaskSingle? {
         return if (eventTime != null) {
             tasks.find { it.taskId == taskId && it.currentEventTime == eventTime }
@@ -213,20 +157,78 @@ class UpcomingWidgetViewModel(
             tasks.find { it.taskId == taskId }
         }
     }
+}
 
-    private class FixedClock(private val instant: Instant) : Clock {
-        override fun now(): Instant = instant
-    }
+private val TimeOnly = setOf(Time.HOUR, Time.MINUTE)
 
-    private companion object {
-        val TimeOnly = setOf(Time.HOUR, Time.MINUTE)
+private fun TaskSingle.key() = Pair(taskId, currentEventTime)
 
-        fun TaskSingle.key() = Pair(taskId, currentEventTime)
+private fun TaskSingle.isCompleted(recentlyCompleted: Set<Pair<Long, Long>>) =
+    completed != null || key() in recentlyCompleted
 
-        fun TaskSingle.isCompleted(recentlyCompleted: Set<Pair<Long, Long>>) =
-            completed != null || key() in recentlyCompleted
+private fun TaskSingle.isVisible(recentlyCompleted: Set<Pair<Long, Long>>) =
+    completed == null || key() in recentlyCompleted
 
-        fun TaskSingle.isVisible(recentlyCompleted: Set<Pair<Long, Long>>) =
-            completed == null || key() in recentlyCompleted
-    }
+@OptIn(ExperimentalTime::class)
+private class FixedClock(private val instant: Instant) : Clock {
+    override fun now(): Instant = instant
+}
+
+/**
+ * Turns raw task lists into what the widget draws. Pure, so the live widget and the picker preview
+ * share it. Every relative label is computed against [todayStart], never against the wall clock.
+ */
+@OptIn(ExperimentalTime::class)
+internal fun buildUpcomingWidgetState(
+    todayStart: Long,
+    overdue: List<TaskSingle>,
+    upcoming: List<TaskSingle>,
+    recentlyCompleted: Set<Pair<Long, Long>>,
+    zone: TimeZone
+): UpcomingWidgetUiState {
+    val dayClock = FixedClock(Instant.fromEpochMilliseconds(todayStart))
+    val today = dayClock.now().toLocalDateTime(zone).date
+
+    // Right after midnight the upcoming query may briefly still hold yesterday's tasks:
+    // treat anything before today as missed so the sections never disagree with the header.
+    val (stale, current) = upcoming.partition { it.currentEventTime < todayStart }
+    val missed = (overdue + stale.filter { it.completed == null })
+        .filter { it.currentEventTime < todayStart }
+        .distinctBy { it.key() }
+        .sortedBy { it.currentEventTime }
+        .map { task ->
+            WidgetTaskRow(
+                task = task,
+                timeLabel = "${formatOverdueAge(task.currentEventTime, zone, dayClock)} · " +
+                    task.currentEventTime.formatMilliseconds(TimeOnly, smart = false),
+                isCompleted = task.isCompleted(recentlyCompleted)
+            )
+        }
+
+    val days = current
+        .sortedBy { it.currentEventTime }
+        .groupBy { Instant.fromEpochMilliseconds(it.currentEventTime).toLocalDateTime(zone).date }
+        .map { (date, tasks) ->
+            val rows = tasks.map { task ->
+                WidgetTaskRow(
+                    task = task,
+                    timeLabel = task.currentEventTime.formatMilliseconds(TimeOnly, smart = false),
+                    isCompleted = task.isCompleted(recentlyCompleted)
+                )
+            }
+            val dateMillis = date.atStartOfDayIn(zone).toEpochMilliseconds()
+            WidgetDaySection(
+                dateMillis = dateMillis,
+                label = formatAgendaHeaderDate(dateMillis, timeZone = zone, clock = dayClock),
+                isToday = date == today,
+                remainingCount = rows.count { !it.isCompleted },
+                rows = rows
+            )
+        }
+
+    return UpcomingWidgetUiState(
+        todayStart = todayStart,
+        overdue = missed,
+        days = days
+    )
 }

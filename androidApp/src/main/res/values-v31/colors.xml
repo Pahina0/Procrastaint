@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Dynamic (wallpaper-based) colors for the widget picker preview, matching Glance's light mapping. -->
+<resources>
+    <color name="widget_preview_background">@android:color/system_accent2_50</color>
+    <color name="widget_preview_surface">@android:color/system_neutral1_10</color>
+    <color name="widget_preview_on_surface">@android:color/system_neutral1_900</color>
+    <color name="widget_preview_on_surface_variant">@android:color/system_neutral2_700</color>
+    <color name="widget_preview_primary">@android:color/system_accent1_600</color>
+    <color name="widget_preview_on_primary">@android:color/system_accent1_0</color>
+    <color name="widget_preview_primary_container">@android:color/system_accent1_100</color>
+    <color name="widget_preview_on_primary_container">@android:color/system_accent1_900</color>
+</resources>

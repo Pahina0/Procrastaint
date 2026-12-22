@@ -1,0 +1,190 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+    Static widget picker preview for Android 12-14 (android:previewLayout).
+    Mirrors the Glance layout in ui/widget/UpcomingWidget.kt with sample tasks; Android 15+ shows a
+    generated preview from UpcomingWidget.providePreview instead. RemoteViews-safe views only.
+-->
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="@drawable/widget_preview_background"
+    android:orientation="vertical"
+    android:padding="12dp">
+
+    <!-- Header -->
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:gravity="center_vertical"
+        android:orientation="horizontal"
+        android:paddingStart="4dp">
+
+        <LinearLayout
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:orientation="vertical">
+
+            <TextView
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:maxLines="1"
+                android:text="@string/widget_preview_title"
+                android:textColor="@color/widget_preview_on_surface"
+                android:textSize="18sp"
+                android:textStyle="bold" />
+
+            <TextView
+                style="@style/WidgetPreview.TaskMeta"
+                android:text="@string/widget_preview_subtitle" />
+        </LinearLayout>
+
+        <FrameLayout
+            android:layout_width="40dp"
+            android:layout_height="40dp"
+            android:background="@drawable/widget_preview_add_button">
+
+            <ImageView
+                android:layout_width="24dp"
+                android:layout_height="24dp"
+                android:layout_gravity="center"
+                android:contentDescription="@string/widget_preview_add"
+                android:src="@drawable/baseline_add_24"
+                android:tint="@color/widget_preview_on_primary" />
+        </FrameLayout>
+    </LinearLayout>
+
+    <!-- Missed -->
+    <LinearLayout
+        style="@style/WidgetPreview.SectionHeader"
+        android:layout_marginTop="8dp">
+
+        <TextView
+            style="@style/WidgetPreview.SectionLabel"
+            android:text="@string/widget_preview_missed"
+            android:textColor="@color/widget_preview_error" />
+
+        <TextView
+            style="@style/WidgetPreview.Badge"
+            android:background="@drawable/widget_preview_badge_error"
+            android:text="1"
+            android:textColor="@color/widget_preview_on_error_container" />
+    </LinearLayout>
+
+    <LinearLayout style="@style/WidgetPreview.Card">
+
+        <ImageView style="@style/WidgetPreview.Checkbox" />
+
+        <LinearLayout
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:orientation="vertical">
+
+            <TextView
+                style="@style/WidgetPreview.TaskTitle"
+                android:text="@string/widget_preview_task_landlord" />
+
+            <TextView
+                style="@style/WidgetPreview.TaskMeta"
+                android:text="@string/widget_preview_task_landlord_time" />
+        </LinearLayout>
+    </LinearLayout>
+
+    <!-- Today -->
+    <LinearLayout style="@style/WidgetPreview.SectionHeader">
+
+        <TextView
+            style="@style/WidgetPreview.SectionLabel"
+            android:text="@string/widget_preview_today"
+            android:textColor="@color/widget_preview_primary" />
+
+        <TextView
+            style="@style/WidgetPreview.Badge"
+            android:background="@drawable/widget_preview_badge_primary"
+            android:text="2"
+            android:textColor="@color/widget_preview_on_primary_container" />
+    </LinearLayout>
+
+    <LinearLayout style="@style/WidgetPreview.Card">
+
+        <ImageView style="@style/WidgetPreview.Checkbox" />
+
+        <LinearLayout
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:orientation="vertical">
+
+            <TextView
+                style="@style/WidgetPreview.TaskTitle"
+                android:text="@string/widget_preview_task_gym" />
+
+            <LinearLayout
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:orientation="horizontal">
+
+                <TextView
+                    style="@style/WidgetPreview.TaskMeta"
+                    android:text="@string/widget_preview_task_gym_time" />
+
+                <TextView
+                    style="@style/WidgetPreview.TaskMeta"
+                    android:layout_marginStart="8dp"
+                    android:fontFamily="sans-serif-medium"
+                    android:text="@string/widget_preview_task_gym_tag"
+                    android:textColor="@color/widget_preview_tag_health" />
+            </LinearLayout>
+        </LinearLayout>
+    </LinearLayout>
+
+    <LinearLayout style="@style/WidgetPreview.Card">
+
+        <ImageView style="@style/WidgetPreview.Checkbox" />
+
+        <LinearLayout
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:orientation="vertical">
+
+            <TextView
+                style="@style/WidgetPreview.TaskTitle"
+                android:text="@string/widget_preview_task_laundry" />
+
+            <TextView
+                style="@style/WidgetPreview.TaskMeta"
+                android:text="@string/widget_preview_task_laundry_time" />
+        </LinearLayout>
+    </LinearLayout>
+
+    <!-- Tomorrow -->
+    <LinearLayout style="@style/WidgetPreview.SectionHeader">
+
+        <TextView
+            style="@style/WidgetPreview.SectionLabel"
+            android:text="@string/widget_preview_tomorrow"
+            android:textColor="@color/widget_preview_on_surface" />
+    </LinearLayout>
+
+    <LinearLayout style="@style/WidgetPreview.Card">
+
+        <ImageView style="@style/WidgetPreview.Checkbox" />
+
+        <LinearLayout
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:orientation="vertical">
+
+            <TextView
+                style="@style/WidgetPreview.TaskTitle"
+                android:text="@string/widget_preview_task_doctor" />
+
+            <TextView
+                style="@style/WidgetPreview.TaskMeta"
+                android:text="@string/widget_preview_task_doctor_time" />
+        </LinearLayout>
+    </LinearLayout>
+</LinearLayout>
