@@ -9,7 +9,7 @@
     android:layout_height="match_parent"
     android:background="@drawable/widget_preview_background"
     android:orientation="vertical"
-    android:padding="12dp">
+    android:padding="10dp">
 
     <!-- Header -->
     <LinearLayout
@@ -28,10 +28,11 @@
             <TextView
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
+                android:ellipsize="end"
                 android:maxLines="1"
                 android:text="@string/widget_preview_title"
                 android:textColor="@color/widget_preview_on_surface"
-                android:textSize="18sp"
+                android:textSize="16sp"
                 android:textStyle="bold" />
 
             <TextView
@@ -40,13 +41,14 @@
         </LinearLayout>
 
         <FrameLayout
-            android:layout_width="40dp"
-            android:layout_height="40dp"
+            android:layout_width="32dp"
+            android:layout_height="32dp"
+            android:layout_marginStart="8dp"
             android:background="@drawable/widget_preview_add_button">
 
             <ImageView
-                android:layout_width="24dp"
-                android:layout_height="24dp"
+                android:layout_width="20dp"
+                android:layout_height="20dp"
                 android:layout_gravity="center"
                 android:contentDescription="@string/widget_preview_add"
                 android:src="@drawable/baseline_add_24"
@@ -54,45 +56,10 @@
         </FrameLayout>
     </LinearLayout>
 
-    <!-- Missed -->
+    <!-- Today -->
     <LinearLayout
         style="@style/WidgetPreview.SectionHeader"
         android:layout_marginTop="8dp">
-
-        <TextView
-            style="@style/WidgetPreview.SectionLabel"
-            android:text="@string/widget_preview_missed"
-            android:textColor="@color/widget_preview_error" />
-
-        <TextView
-            style="@style/WidgetPreview.Badge"
-            android:background="@drawable/widget_preview_badge_error"
-            android:text="1"
-            android:textColor="@color/widget_preview_on_error_container" />
-    </LinearLayout>
-
-    <LinearLayout style="@style/WidgetPreview.Card">
-
-        <ImageView style="@style/WidgetPreview.Checkbox" />
-
-        <LinearLayout
-            android:layout_width="0dp"
-            android:layout_height="wrap_content"
-            android:layout_weight="1"
-            android:orientation="vertical">
-
-            <TextView
-                style="@style/WidgetPreview.TaskTitle"
-                android:text="@string/widget_preview_task_landlord" />
-
-            <TextView
-                style="@style/WidgetPreview.TaskMeta"
-                android:text="@string/widget_preview_task_landlord_time" />
-        </LinearLayout>
-    </LinearLayout>
-
-    <!-- Today -->
-    <LinearLayout style="@style/WidgetPreview.SectionHeader">
 
         <TextView
             style="@style/WidgetPreview.SectionLabel"

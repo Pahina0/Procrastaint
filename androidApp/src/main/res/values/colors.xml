@@ -13,8 +13,5 @@
     <color name="widget_preview_on_primary">#FFFFFFFF</color>
     <color name="widget_preview_primary_container">#FFEADDFF</color>
     <color name="widget_preview_on_primary_container">#FF21005D</color>
-    <color name="widget_preview_error">#FFB3261E</color>
-    <color name="widget_preview_error_container">#FFF9DEDC</color>
-    <color name="widget_preview_on_error_container">#FF410E0B</color>
     <color name="widget_preview_tag_health">#FF2E9D6A</color>
 </resources>

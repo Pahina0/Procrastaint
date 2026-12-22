@@ -68,6 +68,7 @@ val eventTimeKey = ActionParameters.Key<Long>("eventTime")
 
 private val CompactSize = DpSize(160.dp, 110.dp)
 private val RegularSize = DpSize(250.dp, 180.dp)
+private val LargeSize = DpSize(300.dp, 300.dp)
 
 private val WidgetCornerRadius = 20.dp
 private val RowCornerRadius = 12.dp
@@ -88,7 +89,10 @@ class UpcomingWidget(private val viewModel: UpcomingWidgetViewModel) : GlanceApp
         }
     }
 
-    override val previewSizeMode: PreviewSizeMode = SizeMode.Responsive(setOf(CompactSize, RegularSize))
+    // The picker's preview box can be much narrower than a placed widget, so offer every layout
+    // and let the launcher pick the one that fits instead of clipping a wide one.
+    override val previewSizeMode: PreviewSizeMode =
+        SizeMode.Responsive(setOf(CompactSize, RegularSize, LargeSize))
 
     /** Live sample shown in the launcher's widget picker on Android 15+. */
     override suspend fun providePreview(context: Context, widgetCategory: Int) {
@@ -137,7 +141,7 @@ class UpcomingWidget(private val viewModel: UpcomingWidgetViewModel) : GlanceApp
                 Text(
                     text = "Upcoming",
                     style = TextStyle(
-                        fontSize = 18.sp,
+                        fontSize = if (compact) 16.sp else 18.sp,
                         fontWeight = FontWeight.Bold,
                         color = GlanceTheme.colors.onSurface
                     ),

@@ -11,11 +11,8 @@
     <string name="widget_preview_title">Upcoming</string>
     <string name="widget_preview_subtitle">Next 7 days</string>
     <string name="widget_preview_add">Add task</string>
-    <string name="widget_preview_missed">Missed</string>
     <string name="widget_preview_today">Today</string>
     <string name="widget_preview_tomorrow">Tomorrow</string>
-    <string name="widget_preview_task_landlord">Reply to landlord</string>
-    <string name="widget_preview_task_landlord_time">Yesterday · 6:00PM</string>
     <string name="widget_preview_task_gym">Gym</string>
     <string name="widget_preview_task_gym_time">5:00PM</string>
     <string name="widget_preview_task_gym_tag">#health</string>

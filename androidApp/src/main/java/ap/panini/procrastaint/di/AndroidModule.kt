@@ -32,7 +32,10 @@ val androidModule = module {
 
     single { GoogleAuth(androidApplication()) }
 
-    single<RepositoryCallback> { WidgetUpdaterCallback(get()) }
+    single<RepositoryCallback> {
+        val koin = getKoin()
+        WidgetUpdaterCallback(lazy { koin.get<WidgetRefresher>() })
+    }
 
     worker { SyncWorker(get(), get(), it.get()) }
     worker { NotificationWorker(get(), get(), it.get()) }
