@@ -44,7 +44,8 @@ import ap.panini.procrastaint.data.entities.TaskSingle
 import kotlinx.datetime.DateTimeUnit
 import kotlinx.datetime.LocalDate
 import kotlinx.datetime.LocalDateTime
-import kotlinx.datetime.TimeZone
+import kotlinx.datetime.TimeZoneContext
+import kotlinx.datetime.TransitionHandler
 import kotlinx.datetime.minus
 import kotlinx.datetime.plus
 import kotlinx.datetime.toInstant
@@ -76,7 +77,7 @@ fun CollapsibleCalendarHeader(
     modifier: Modifier = Modifier,
     onBrowseMonth: (Long) -> Unit = onSelectDate
 ) {
-    val timeZone = TimeZone.currentSystemDefault()
+    val timeZone = TimeZoneContext.System.currentTimeZone()
     val focusedDateTime = remember(focusedDate, timeZone) {
         Instant.fromEpochMilliseconds(focusedDate).toLocalDateTime(timeZone)
     }
@@ -161,7 +162,7 @@ fun CollapsibleCalendarHeader(
                                     minute = 0,
                                     second = 0,
                                     nanosecond = 0
-                                ).toInstant(timeZone).toEpochMilliseconds()
+                                ).toInstant(timeZone, TransitionHandler.USE_OFFSET_BEFORE).toEpochMilliseconds()
                                 onBrowseMonth(prevTimestamp)
                             },
                             modifier = Modifier.size(width = NavButtonWidth, height = NavButtonSize)
@@ -186,7 +187,7 @@ fun CollapsibleCalendarHeader(
                                     minute = 0,
                                     second = 0,
                                     nanosecond = 0
-                                ).toInstant(timeZone).toEpochMilliseconds()
+                                ).toInstant(timeZone, TransitionHandler.USE_OFFSET_BEFORE).toEpochMilliseconds()
                                 onBrowseMonth(nextTimestamp)
                             },
                             modifier = Modifier.size(width = NavButtonWidth, height = NavButtonSize)

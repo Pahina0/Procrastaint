@@ -34,7 +34,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import kotlinx.datetime.DateTimeUnit
 import kotlinx.datetime.LocalDate
-import kotlinx.datetime.TimeZone
+import kotlinx.datetime.TimeZoneContext
 import kotlinx.datetime.atStartOfDayIn
 import kotlinx.datetime.daysUntil
 import kotlinx.datetime.isoDayNumber
@@ -71,7 +71,7 @@ fun WeekStrip(
     onSelectDate: (Long) -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val timeZone = TimeZone.currentSystemDefault()
+    val timeZone = TimeZoneContext.System.currentTimeZone()
     val today = remember { Clock.System.todayIn(timeZone) }
     val currentDayOfWeekOffset = today.dayOfWeek.isoDayNumber % DaysInWeek
     val currentWeekStartDate = remember(today, currentDayOfWeekOffset) {

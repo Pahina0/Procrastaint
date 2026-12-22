@@ -32,7 +32,8 @@ import ap.panini.procrastaint.data.entities.TaskSingle
 import kotlinx.datetime.DateTimeUnit
 import kotlinx.datetime.LocalDate
 import kotlinx.datetime.LocalDateTime
-import kotlinx.datetime.TimeZone
+import kotlinx.datetime.TimeZoneContext
+import kotlinx.datetime.TransitionHandler
 import kotlinx.datetime.daysUntil
 import kotlinx.datetime.isoDayNumber
 import kotlinx.datetime.minus
@@ -73,7 +74,7 @@ fun MonthCalendarGrid(
     onSelectDate: (Long) -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val timeZone = TimeZone.currentSystemDefault()
+    val timeZone = TimeZoneContext.System.currentTimeZone()
     val today = remember { Clock.System.todayIn(timeZone) }
     val focusedLocalDate = remember(focusedDate, timeZone) {
         Instant.fromEpochMilliseconds(focusedDate).toLocalDateTime(timeZone).date
@@ -150,7 +151,7 @@ fun MonthCalendarGrid(
                                 minute = 0,
                                 second = 0,
                                 nanosecond = 0
-                            ).toInstant(timeZone).toEpochMilliseconds()
+                            ).toInstant(timeZone, TransitionHandler.USE_OFFSET_BEFORE).toEpochMilliseconds()
                         }
                         val tasksForDay = monthTasksByDate[cellStartOfDay] ?: emptyList()
 

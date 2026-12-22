@@ -35,7 +35,7 @@ tasks.withType<DetektCreateBaselineTask>().configureEach {
     jvmTarget = "11"
 }
 
-val detektAll by tasks.registering(Detekt::class) {
+tasks.register<Detekt>("detektAll") {
     description = "Run detekt analysis on entire project"
 
     autoCorrect = true

@@ -5,7 +5,7 @@ import ap.panini.procrastaint.ui.agenda.components.formatOverdueAge
 import ap.panini.procrastaint.util.Date
 import kotlinx.datetime.DateTimeUnit
 import kotlinx.datetime.LocalDate
-import kotlinx.datetime.TimeZone
+import kotlinx.datetime.TimeZoneContext
 import kotlinx.datetime.atStartOfDayIn
 import kotlinx.datetime.minus
 import kotlinx.datetime.todayIn
@@ -19,7 +19,7 @@ import kotlin.time.ExperimentalTime
 @OptIn(ExperimentalTime::class)
 class NeedsAttentionAgeTest {
 
-    private val timeZone = TimeZone.currentSystemDefault()
+    private val timeZone = TimeZoneContext.System.currentTimeZone()
     private val originalConfig = Date.displayConfig
 
     @BeforeTest

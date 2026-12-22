@@ -7,7 +7,7 @@ import ap.panini.procrastaint.ui.agenda.components.formatAgendaHeaderDate
 import ap.panini.procrastaint.ui.agenda.components.isTodayDate
 import kotlinx.datetime.DateTimeUnit
 import kotlinx.datetime.LocalDate
-import kotlinx.datetime.TimeZone
+import kotlinx.datetime.TimeZoneContext
 import kotlinx.datetime.atStartOfDayIn
 import kotlinx.datetime.daysUntil
 import kotlinx.datetime.plus
@@ -25,7 +25,7 @@ import kotlin.time.Instant
 @OptIn(ExperimentalTime::class)
 class AgendaFeedDateTest {
 
-    private val timeZone = TimeZone.currentSystemDefault()
+    private val timeZone = TimeZoneContext.System.currentTimeZone()
 
     private class FixedClock(private val fixedInstant: Instant) : Clock {
         override fun now(): Instant = fixedInstant

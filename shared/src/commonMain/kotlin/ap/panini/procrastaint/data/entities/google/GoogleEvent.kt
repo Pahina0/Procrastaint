@@ -6,6 +6,7 @@ import ap.panini.procrastaint.util.toRFC3339
 import kotlinx.datetime.DateTimeUnit
 import kotlinx.datetime.LocalDate
 import kotlinx.datetime.TimeZone
+import kotlinx.datetime.TimeZoneContext
 import kotlinx.datetime.format
 import kotlinx.datetime.plus
 import kotlinx.datetime.toLocalDateTime
@@ -104,13 +105,13 @@ internal data class GoogleEvent(
         internal fun buildGoogleEvents(
             task: Task,
             uuid: String,
-            timeZone: TimeZone = TimeZone.currentSystemDefault(),
+            timeZone: TimeZone = TimeZoneContext.System.currentTimeZone(),
         ): List<GoogleEvent> = task.meta.mapNotNull { it.toGoogleEvent(task, uuid, timeZone) }
 
         @OptIn(ExperimentalTime::class)
         private fun TaskMeta.toGoogleEvent(task: Task, uuid: String, timeZone: TimeZone): GoogleEvent? {
             val repeats = repeatTag != null && repeatOften != null
-            if (repeats && repeatTag?.fixedMillis != null) return null
+            if (repeats && repeatTag.fixedMillis != null) return null
 
             val startTime = startTime
             val (start, end) = if (startTime != null) {

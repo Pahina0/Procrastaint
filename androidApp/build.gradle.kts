@@ -12,7 +12,9 @@ plugins {
 
 android {
     namespace = "ap.panini.procrastaint"
-    compileSdk = 37
+    compileSdk {
+        version = release(37) { minorApiLevel = 1 }
+    }
     defaultConfig {
         applicationId = "ap.panini.procrastaint"
         minSdk = 24
@@ -122,5 +124,5 @@ dependencies {
     implementation(libs.kotlinx.datetime)
 
     testImplementation(libs.kotlin.test)
-    testImplementation("org.jetbrains.kotlinx:kotlinx-coroutines-test:1.9.0")
+    testImplementation("org.jetbrains.kotlinx:kotlinx-coroutines-test:1.11.0")
 }

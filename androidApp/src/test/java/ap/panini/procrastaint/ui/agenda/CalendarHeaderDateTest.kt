@@ -4,7 +4,8 @@ import kotlinx.datetime.DateTimeUnit
 import kotlinx.datetime.DayOfWeek
 import kotlinx.datetime.LocalDate
 import kotlinx.datetime.LocalDateTime
-import kotlinx.datetime.TimeZone
+import kotlinx.datetime.TimeZoneContext
+import kotlinx.datetime.TransitionHandler
 import kotlinx.datetime.daysUntil
 import kotlinx.datetime.isoDayNumber
 import kotlinx.datetime.minus
@@ -21,7 +22,7 @@ private const val DaysInWeek = 7
 @OptIn(ExperimentalTime::class)
 class CalendarHeaderDateTest {
 
-    private val timeZone = TimeZone.currentSystemDefault()
+    private val timeZone = TimeZoneContext.System.currentTimeZone()
 
     @Test
     fun testSundayStartCalculation() {
@@ -97,7 +98,7 @@ class CalendarHeaderDateTest {
             minute = 0,
             second = 0,
             nanosecond = 0
-        ).toInstant(timeZone).toEpochMilliseconds()
+        ).toInstant(timeZone, TransitionHandler.USE_OFFSET_BEFORE).toEpochMilliseconds()
 
         val computedStartOfDay = getStartOfDay(cellStartOfDay)
         assertEquals(cellStartOfDay, computedStartOfDay)
@@ -111,7 +112,7 @@ class CalendarHeaderDateTest {
             minute = 30,
             second = 0,
             nanosecond = 0
-        ).toInstant(timeZone).toEpochMilliseconds()
+        ).toInstant(timeZone, TransitionHandler.USE_OFFSET_BEFORE).toEpochMilliseconds()
         assertEquals(cellStartOfDay, getStartOfDay(middayTimestamp))
     }
 
@@ -119,7 +120,7 @@ class CalendarHeaderDateTest {
     fun testMonthYearFormatting() {
         val date = LocalDate(2026, 10, 24)
         val timestamp = LocalDateTime(date.year, date.month, date.day, 10, 0, 0, 0)
-            .toInstant(timeZone).toEpochMilliseconds()
+            .toInstant(timeZone, TransitionHandler.USE_OFFSET_BEFORE).toEpochMilliseconds()
 
         val ldt = Instant.fromEpochMilliseconds(timestamp).toLocalDateTime(timeZone)
         val monthName = ldt.month.name.lowercase().replaceFirstChar { it.titlecase() }

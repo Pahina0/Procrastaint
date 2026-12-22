@@ -156,7 +156,7 @@ open class TaskRepository(
             taskDao.updateTaskInfo(newTask.taskInfo)
         }
 
-        oldTask.meta.zip(newTask.meta) { old, new ->
+        oldTask.meta.zip(newTask.meta).forEach { (old, new) ->
             if (old != new) {
                 taskDao.updateTaskMeta(new)
             }

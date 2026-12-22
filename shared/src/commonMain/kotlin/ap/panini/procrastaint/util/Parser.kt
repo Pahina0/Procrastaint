@@ -12,7 +12,8 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.datetime.LocalDateTime
-import kotlinx.datetime.TimeZone
+import kotlinx.datetime.TimeZoneContext
+import kotlinx.datetime.TransitionHandler
 import kotlinx.datetime.toInstant
 import kotlin.concurrent.Volatile
 import kotlin.time.Clock
@@ -64,7 +65,7 @@ class Parser(
         val textParser = TimeParser(
             cachedConfig.copy(
                 relativeTo = Clock.System.now().toEpochMilliseconds(),
-                timeZone = TimeZone.currentSystemDefault()
+                timeZone = TimeZoneContext.System.currentTimeZone()
             )
         )
 
@@ -106,5 +107,5 @@ class Parser(
 
     @OptIn(ExperimentalTime::class)
     private fun LocalDateTime.toMillisecondLocal() =
-        toInstant(TimeZone.currentSystemDefault()).toEpochMilliseconds()
+        toInstant(TimeZoneContext.System.currentTimeZone(), TransitionHandler.USE_OFFSET_BEFORE).toEpochMilliseconds()
 }

@@ -14,7 +14,8 @@ import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.datetime.LocalDateTime
-import kotlinx.datetime.TimeZone
+import kotlinx.datetime.TimeZoneContext
+import kotlinx.datetime.TransitionHandler
 import kotlinx.datetime.toInstant
 import kotlin.math.min
 import kotlin.test.Test
@@ -30,10 +31,12 @@ import kotlin.time.Instant
 class TaskOccurrencesTest {
 
     // has a daylight saving change inside the test window (2025-03-09)
-    private val zone = TimeZone.of("America/New_York")
+    private val zone = TimeZoneContext.System.get("America/New_York")
 
     private fun at(year: Int, month: Int, day: Int, hour: Int = 0, minute: Int = 0) =
-        LocalDateTime(year, month, day, hour, minute).toInstant(zone).toEpochMilliseconds()
+        LocalDateTime(year, month, day, hour, minute)
+            .toInstant(zone, TransitionHandler.USE_OFFSET_BEFORE)
+            .toEpochMilliseconds()
 
     private val windowFrom = at(2025, 3, 1)
     private val windowTo = at(2025, 4, 15)

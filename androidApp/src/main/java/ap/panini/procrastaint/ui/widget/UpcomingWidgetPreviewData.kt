@@ -6,6 +6,8 @@ import kotlinx.datetime.DateTimeUnit
 import kotlinx.datetime.LocalDate
 import kotlinx.datetime.LocalTime
 import kotlinx.datetime.TimeZone
+import kotlinx.datetime.TimeZoneContext
+import kotlinx.datetime.TransitionHandler
 import kotlinx.datetime.atStartOfDayIn
 import kotlinx.datetime.atTime
 import kotlinx.datetime.plus
@@ -31,7 +33,7 @@ private val DoctorAt = LocalTime(hour = 10, minute = 0)
 @OptIn(ExperimentalTime::class)
 fun previewState(
     clock: Clock = Clock.System,
-    zone: TimeZone = TimeZone.currentSystemDefault()
+    zone: TimeZone = TimeZoneContext.System.currentTimeZone()
 ): UpcomingWidgetUiState {
     val today = clock.todayIn(zone)
     val tomorrow = today.plus(1, DateTimeUnit.DAY)
@@ -60,7 +62,7 @@ fun previewState(
 
 @OptIn(ExperimentalTime::class)
 private fun LocalDate.at(time: LocalTime, zone: TimeZone): Long =
-    atTime(time).toInstant(zone).toEpochMilliseconds()
+    atTime(time).toInstant(zone, TransitionHandler.USE_OFFSET_BEFORE).toEpochMilliseconds()
 
 private fun sampleTask(
     id: Long,

@@ -25,7 +25,8 @@ import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
 import kotlinx.datetime.LocalDateTime
-import kotlinx.datetime.TimeZone
+import kotlinx.datetime.TimeZoneContext
+import kotlinx.datetime.TransitionHandler
 import kotlinx.datetime.toInstant
 import kotlin.test.AfterTest
 import kotlin.test.BeforeTest
@@ -50,11 +51,15 @@ class UpcomingWidgetViewModelTest {
     }
 
     // Row time labels are formatted in the system zone, so build fixtures in it as well.
-    private val zone = TimeZone.currentSystemDefault()
+    private val zone = TimeZoneContext.System.currentTimeZone()
 
     // 2026-12-22 15:00 local; day starts are computed from this clock, not the machine's.
-    private val clock = MutableClock(LocalDateTime(2026, 12, 22, 15, 0).toInstant(zone))
-    private val todayStart = LocalDateTime(2026, 12, 22, 0, 0).toInstant(zone).toEpochMilliseconds()
+    private val clock = MutableClock(
+        LocalDateTime(2026, 12, 22, 15, 0).toInstant(zone, TransitionHandler.USE_OFFSET_BEFORE)
+    )
+    private val todayStart = LocalDateTime(2026, 12, 22, 0, 0)
+        .toInstant(zone, TransitionHandler.USE_OFFSET_BEFORE)
+        .toEpochMilliseconds()
     private val originalDisplayConfig = Date.displayConfig
 
     private val testDispatcher = UnconfinedTestDispatcher()

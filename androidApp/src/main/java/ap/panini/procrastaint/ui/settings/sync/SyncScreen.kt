@@ -130,16 +130,7 @@ private fun SyncItem(
     deleteItem: (NetworkSyncItem) -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val swipeToDismissBoxState = rememberSwipeToDismissBoxState(
-        confirmValueChange = { value ->
-            if (value == SwipeToDismissBoxValue.EndToStart) {
-                deleteItem(item)
-                true
-            } else {
-                false
-            }
-        }
-    )
+    val swipeToDismissBoxState = rememberSwipeToDismissBoxState()
 
     // Once the swipe passes the dismiss threshold the background turns to the error color and the
     // icon springs larger, so the user can tell the release will delete the item.
@@ -165,6 +156,11 @@ private fun SyncItem(
             .clip(shape),
         state = swipeToDismissBoxState,
         enableDismissFromStartToEnd = false,
+        onDismiss = { direction ->
+            if (direction == SwipeToDismissBoxValue.EndToStart) {
+                deleteItem(item)
+            }
+        },
         backgroundContent = {
             Box(
                 modifier = Modifier

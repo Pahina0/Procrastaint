@@ -7,6 +7,7 @@ import android.content.Intent
 import android.os.Build
 import kotlinx.datetime.DateTimeUnit
 import kotlinx.datetime.TimeZone
+import kotlinx.datetime.TimeZoneContext
 import kotlinx.datetime.atStartOfDayIn
 import kotlinx.datetime.plus
 import kotlinx.datetime.todayIn
@@ -27,7 +28,7 @@ object WidgetMidnightScheduler {
     @OptIn(ExperimentalTime::class)
     internal fun nextMidnightMillis(
         clock: Clock = Clock.System,
-        timeZone: TimeZone = TimeZone.currentSystemDefault()
+        timeZone: TimeZone = TimeZoneContext.System.currentTimeZone()
     ): Long = clock.todayIn(timeZone)
         .plus(1, DateTimeUnit.DAY)
         .atStartOfDayIn(timeZone)
