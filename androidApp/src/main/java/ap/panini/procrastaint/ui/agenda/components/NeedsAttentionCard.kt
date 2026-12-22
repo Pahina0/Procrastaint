@@ -43,6 +43,7 @@ import ap.panini.procrastaint.data.entities.TaskSingle
 import ap.panini.procrastaint.data.entities.TaskTag
 import ap.panini.procrastaint.util.Date
 import kotlinx.datetime.TimeZone
+import kotlinx.datetime.TimeZoneContext
 import kotlinx.datetime.daysUntil
 import kotlinx.datetime.toLocalDateTime
 import kotlin.time.Clock
@@ -283,7 +284,7 @@ private fun OverdueTagPill(
 @OptIn(ExperimentalTime::class)
 internal fun formatOverdueAge(
     eventTimeMs: Long,
-    timeZone: TimeZone = TimeZone.currentSystemDefault(),
+    timeZone: TimeZone = TimeZoneContext.System.currentTimeZone(),
     clock: Clock = Clock.System
 ): String {
     if (eventTimeMs <= 0L) return "Overdue"

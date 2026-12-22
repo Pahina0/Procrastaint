@@ -59,6 +59,7 @@ import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.datetime.DateTimeUnit
 import kotlinx.datetime.TimeZone
+import kotlinx.datetime.TimeZoneContext
 import kotlinx.datetime.atStartOfDayIn
 import kotlinx.datetime.plus
 import kotlinx.datetime.toLocalDateTime
@@ -295,7 +296,7 @@ fun AgendaFeed(
         ) {
             if (showEarlierRow) {
                 item(key = "show_earlier") {
-                    ShowEarlierRow(onClick = { onShowEarlier?.invoke() })
+                    ShowEarlierRow(onClick = { onShowEarlier() })
                 }
             }
 
@@ -550,7 +551,7 @@ internal fun computeAgendaDates(
     eventDates: Set<Long>,
     isFilterActive: Boolean,
     windowWeeks: Int = DefaultAgendaWindowWeeks,
-    timeZone: TimeZone = TimeZone.currentSystemDefault(),
+    timeZone: TimeZone = TimeZoneContext.System.currentTimeZone(),
     earliestDate: Long = todayStart
 ): List<Long> {
     if (isFilterActive) {
@@ -643,7 +644,7 @@ private fun AgendaDateHeader(
 @OptIn(ExperimentalTime::class)
 internal fun formatAgendaHeaderDate(
     dateMillis: Long,
-    timeZone: TimeZone = TimeZone.currentSystemDefault(),
+    timeZone: TimeZone = TimeZoneContext.System.currentTimeZone(),
     locale: Locale = Locale.getDefault(),
     clock: Clock = Clock.System
 ): String {
@@ -665,7 +666,7 @@ internal fun formatAgendaHeaderDate(
 @OptIn(ExperimentalTime::class)
 internal fun isTodayDate(
     dateMillis: Long,
-    timeZone: TimeZone = TimeZone.currentSystemDefault(),
+    timeZone: TimeZone = TimeZoneContext.System.currentTimeZone(),
     clock: Clock = Clock.System
 ): Boolean {
     if (dateMillis <= 0L) return true

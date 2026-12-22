@@ -14,6 +14,11 @@ plugins {
 }
 
 kotlin {
+    compilerOptions {
+        // expect/actual classes are Beta; Room's generated database constructor needs them
+        freeCompilerArgs.add("-Xexpect-actual-classes")
+    }
+
     androidTarget {
         compilerOptions {
             jvmTarget.set(JvmTarget.JVM_11)
@@ -57,8 +62,8 @@ kotlin {
             implementation(libs.ktor.client.auth)
             implementation(libs.ktor.client.logging)
             implementation(libs.kotlinx.serialization.json)
-            implementation(compose.runtime)
-            api(compose.components.resources)
+            implementation(libs.compose.mp.runtime)
+            api(libs.compose.mp.components.resources)
         }
         commonTest.dependencies {
             implementation(libs.kotlin.test)

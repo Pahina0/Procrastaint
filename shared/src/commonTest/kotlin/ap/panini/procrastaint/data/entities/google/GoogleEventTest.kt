@@ -7,7 +7,8 @@ import ap.panini.procrastaint.data.entities.TaskMeta
 import ap.panini.procrastaint.data.entities.google.GoogleEvent.Companion.buildGoogleEvents
 import ap.panini.procrastaint.util.Time
 import kotlinx.datetime.LocalDateTime
-import kotlinx.datetime.TimeZone
+import kotlinx.datetime.TimeZoneContext
+import kotlinx.datetime.TransitionHandler
 import kotlinx.datetime.toInstant
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -17,11 +18,13 @@ import kotlin.time.ExperimentalTime
 
 @OptIn(ExperimentalTime::class)
 class GoogleEventTest {
-    private val newYork = TimeZone.of("America/New_York")
+    private val newYork = TimeZoneContext.System.get("America/New_York")
     private val uuid = "abc"
 
     private fun at(year: Int, month: Int, day: Int, hour: Int) =
-        LocalDateTime(year, month, day, hour, 0).toInstant(newYork).toEpochMilliseconds()
+        LocalDateTime(year, month, day, hour, 0)
+            .toInstant(newYork, TransitionHandler.USE_OFFSET_BEFORE)
+            .toEpochMilliseconds()
 
     private fun task(
         vararg meta: TaskMeta,

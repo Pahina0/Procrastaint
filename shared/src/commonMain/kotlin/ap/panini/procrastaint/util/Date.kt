@@ -5,7 +5,8 @@ package ap.panini.procrastaint.util
 import ap.panini.procrastaint.data.models.ResolvedDateTimeFormat
 import kotlinx.datetime.LocalDate
 import kotlinx.datetime.LocalDateTime
-import kotlinx.datetime.TimeZone
+import kotlinx.datetime.TimeZoneContext
+import kotlinx.datetime.TransitionHandler
 import kotlinx.datetime.daysUntil
 import kotlinx.datetime.format
 import kotlinx.datetime.format.DateTimeComponents
@@ -30,7 +31,7 @@ const val EndOfWeek = 6
 
 @OptIn(ExperimentalTime::class)
 fun Instant.toLocalDate(): LocalDate {
-    return this.toLocalDateTime(TimeZone.currentSystemDefault()).date
+    return this.toLocalDateTime(TimeZoneContext.System.currentTimeZone()).date
 }
 
 object Date {
@@ -46,7 +47,7 @@ object Date {
     }.getOrDefault(ResolvedDateTimeFormat())
 
     @OptIn(ExperimentalTime::class)
-    private fun now() = Clock.System.now().toLocalDateTime(TimeZone.currentSystemDefault())
+    private fun now() = Clock.System.now().toLocalDateTime(TimeZoneContext.System.currentTimeZone())
 
     @OptIn(ExperimentalTime::class)
     fun getTime(
@@ -63,14 +64,14 @@ object Date {
         minute,
         0,
         0
-    ).toInstant(TimeZone.currentSystemDefault()).toEpochMilliseconds()
+    ).toInstant(TimeZoneContext.System.currentTimeZone(), TransitionHandler.USE_OFFSET_BEFORE).toEpochMilliseconds()
 
     @OptIn(ExperimentalTime::class)
     fun getTodayStart(): Long =
         Clock.System
             .now()
-            .toLocalDateTime(TimeZone.currentSystemDefault())
-            .toInstant(TimeZone.currentSystemDefault())
+            .toLocalDateTime(TimeZoneContext.System.currentTimeZone())
+            .toInstant(TimeZoneContext.System.currentTimeZone(), TransitionHandler.USE_OFFSET_BEFORE)
             .minus(now().hour.hours)
             .minus(now().minute.minutes)
             .toEpochMilliseconds()
@@ -80,7 +81,7 @@ object Date {
     fun Long.toDayOfWeek(): String {
         val time =
             Instant.fromEpochMilliseconds(this)
-                .toLocalDateTime(TimeZone.currentSystemDefault())
+                .toLocalDateTime(TimeZoneContext.System.currentTimeZone())
         return time.format(
             LocalDateTime.Format {
                 dayOfWeek(DayOfWeekNames.ENGLISH_ABBREVIATED)
@@ -102,7 +103,7 @@ object Date {
         val now = now()
         val time =
             Instant.fromEpochMilliseconds(this)
-                .toLocalDateTime(TimeZone.currentSystemDefault())
+                .toLocalDateTime(TimeZoneContext.System.currentTimeZone())
 
         if (known.isEmpty()) {
             val formatter = LocalDateTime.Format {
@@ -256,30 +257,30 @@ object Date {
 
 @OptIn(ExperimentalTime::class)
 fun Long.year() =
-    Instant.fromEpochMilliseconds(this).toLocalDateTime(TimeZone.currentSystemDefault()).year
+    Instant.fromEpochMilliseconds(this).toLocalDateTime(TimeZoneContext.System.currentTimeZone()).year
 
 @OptIn(ExperimentalTime::class)
 fun Long.month() =
     Instant.fromEpochMilliseconds(this)
-        .toLocalDateTime(TimeZone.currentSystemDefault()).month.ordinal
+        .toLocalDateTime(TimeZoneContext.System.currentTimeZone()).month.ordinal
 
 @OptIn(ExperimentalTime::class)
 fun Long.dayOfMonth() =
     Instant.fromEpochMilliseconds(this)
-        .toLocalDateTime(TimeZone.currentSystemDefault()).day
+        .toLocalDateTime(TimeZoneContext.System.currentTimeZone()).day
 
 @OptIn(ExperimentalTime::class)
 fun Long.hour() =
-    Instant.fromEpochMilliseconds(this).toLocalDateTime(TimeZone.currentSystemDefault()).hour
+    Instant.fromEpochMilliseconds(this).toLocalDateTime(TimeZoneContext.System.currentTimeZone()).hour
 
 @OptIn(ExperimentalTime::class)
 fun Long.minute() =
-    Instant.fromEpochMilliseconds(this).toLocalDateTime(TimeZone.currentSystemDefault()).minute
+    Instant.fromEpochMilliseconds(this).toLocalDateTime(TimeZoneContext.System.currentTimeZone()).minute
 
 @OptIn(ExperimentalTime::class)
 fun Long.dayOfWeek() =
     Instant.fromEpochMilliseconds(this)
-        .toLocalDateTime(TimeZone.currentSystemDefault()).dayOfWeek.isoDayNumber
+        .toLocalDateTime(TimeZoneContext.System.currentTimeZone()).dayOfWeek.isoDayNumber
 
 @OptIn(ExperimentalTime::class)
 fun Long.toRFC3339(includeFiller: Boolean = true) =

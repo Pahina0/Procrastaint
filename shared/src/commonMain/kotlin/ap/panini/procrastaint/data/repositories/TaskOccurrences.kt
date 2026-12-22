@@ -5,6 +5,7 @@ import ap.panini.procrastaint.data.entities.TaskSingle
 import ap.panini.procrastaint.data.entities.TaskTag
 import ap.panini.procrastaint.util.Date
 import kotlinx.datetime.TimeZone
+import kotlinx.datetime.TimeZoneContext
 import kotlin.math.min
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.ExperimentalTime
@@ -28,7 +29,7 @@ internal fun expandTaskRows(
     from: Long,
     to: Long = Long.MAX_VALUE,
     maxRepetition: Long = Long.MAX_VALUE,
-    timeZone: TimeZone = TimeZone.currentSystemDefault()
+    timeZone: TimeZone = TimeZoneContext.System.currentTimeZone()
 ): List<TaskSingle> {
     val uniqueRows = mutableListOf<TaskSingle>()
 
@@ -58,7 +59,7 @@ internal fun expandTaskRows(
 internal fun Task.occurrences(
     from: Long,
     to: Long,
-    timeZone: TimeZone = TimeZone.currentSystemDefault()
+    timeZone: TimeZone = TimeZoneContext.System.currentTimeZone()
 ): List<TaskSingle> {
     val rows = meta.sortedBy { it.metaId }.flatMap { meta ->
         val base = TaskSingle(

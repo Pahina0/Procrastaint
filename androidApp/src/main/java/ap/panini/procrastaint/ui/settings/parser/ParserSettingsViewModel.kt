@@ -16,7 +16,7 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.datetime.Month
-import kotlinx.datetime.TimeZone
+import kotlinx.datetime.TimeZoneContext
 import kotlin.time.Clock
 import kotlin.time.ExperimentalTime
 
@@ -148,7 +148,7 @@ class ParserSettingsViewModel(
         currentConfig: ENConfig
     ): List<ComparisonDiffItem> {
         val now = Clock.System.now().toEpochMilliseconds()
-        val tz = TimeZone.currentSystemDefault()
+        val tz = TimeZoneContext.System.currentTimeZone()
         val baselineParser = TimeParser(baselineConfig.copy(relativeTo = now, timeZone = tz))
         val currentParser = TimeParser(currentConfig.copy(relativeTo = now, timeZone = tz))
 

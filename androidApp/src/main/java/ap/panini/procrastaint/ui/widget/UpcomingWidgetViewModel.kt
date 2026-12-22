@@ -20,6 +20,7 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.datetime.DateTimeUnit
 import kotlinx.datetime.TimeZone
+import kotlinx.datetime.TimeZoneContext
 import kotlinx.datetime.atStartOfDayIn
 import kotlinx.datetime.plus
 import kotlinx.datetime.toLocalDateTime
@@ -64,7 +65,7 @@ data class UpcomingWidgetUiState(
 class UpcomingWidgetViewModel(
     taskRepository: TaskRepository,
     private val clock: Clock = Clock.System,
-    private val timeZone: () -> TimeZone = { TimeZone.currentSystemDefault() }
+    private val timeZone: () -> TimeZone = { TimeZoneContext.System.currentTimeZone() }
 ) : CheckableTaskViewModel(taskRepository) {
 
     val recentlyCompleted: StateFlow<Set<Pair<Long, Long>>> = recentlyCompletedInternal

@@ -1,5 +1,6 @@
 package ap.panini.procrastaint.crash
 
+import android.content.ClipData
 import android.content.Intent
 import android.os.Bundle
 import androidx.activity.ComponentActivity
@@ -26,11 +27,12 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.platform.ClipEntry
+import androidx.compose.ui.platform.LocalClipboard
 import androidx.compose.ui.platform.LocalUriHandler
-import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import ap.panini.procrastaint.resources.Res
@@ -39,6 +41,7 @@ import ap.panini.procrastaint.resources.report
 import ap.panini.procrastaint.resources.restart
 import ap.panini.procrastaint.ui.MainActivity
 import ap.panini.procrastaint.ui.theme.ProcrastaintTheme
+import kotlinx.coroutines.launch
 import org.jetbrains.compose.resources.stringResource
 import java.net.URLEncoder
 
@@ -92,7 +95,8 @@ class CrashActivity : ComponentActivity() {
 
     @Composable
     private fun CrashActions(exception: String) {
-        val clipboardManager = LocalClipboardManager.current
+        val clipboard = LocalClipboard.current
+        val scope = rememberCoroutineScope()
         val uriHandler = LocalUriHandler.current
 
         Row(
@@ -100,7 +104,9 @@ class CrashActivity : ComponentActivity() {
             modifier = Modifier.fillMaxWidth()
         ) {
             Button(onClick = {
-                clipboardManager.setText(buildAnnotatedString { append(exception) })
+                scope.launch {
+                    clipboard.setClipEntry(ClipEntry(ClipData.newPlainText("exception", exception)))
+                }
                 uriHandler.openUri(
                     "https://github.com/Pahina0/Procrastaint/issues/new?title=Android+uncaught+exception&body=${
                         URLEncoder.encode(

@@ -137,7 +137,7 @@ private fun PermissionRequester(
     permReason: String,
     settingsIntent: Intent?
 ) {
-    var permissionAlreadyRequested by rememberSaveable(key = permission) {
+    var permissionAlreadyRequested by rememberSaveable(permission) {
         mutableStateOf(false)
     }
 

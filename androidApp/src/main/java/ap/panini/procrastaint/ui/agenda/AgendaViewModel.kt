@@ -28,7 +28,8 @@ import kotlinx.coroutines.launch
 import kotlinx.datetime.DateTimeUnit
 import kotlinx.datetime.LocalDate
 import kotlinx.datetime.LocalDateTime
-import kotlinx.datetime.TimeZone
+import kotlinx.datetime.TimeZoneContext
+import kotlinx.datetime.TransitionHandler
 import kotlinx.datetime.plus
 import kotlinx.datetime.toInstant
 import kotlinx.datetime.toLocalDateTime
@@ -373,7 +374,7 @@ private fun TaskSingle.isWithin(from: Long, to: Long): Boolean =
 internal fun getStartOfDay(timestamp: Long): Long {
     if (timestamp <= 0L) return Date.getTodayStart()
     val localDateTime = Instant.fromEpochMilliseconds(timestamp)
-        .toLocalDateTime(TimeZone.currentSystemDefault())
+        .toLocalDateTime(TimeZoneContext.System.currentTimeZone())
     return LocalDateTime(
         year = localDateTime.year,
         month = localDateTime.month,
@@ -382,18 +383,18 @@ internal fun getStartOfDay(timestamp: Long): Long {
         minute = 0,
         second = 0,
         nanosecond = 0
-    ).toInstant(TimeZone.currentSystemDefault()).toEpochMilliseconds()
+    ).toInstant(TimeZoneContext.System.currentTimeZone(), TransitionHandler.USE_OFFSET_BEFORE).toEpochMilliseconds()
 }
 
 @OptIn(ExperimentalTime::class)
 internal fun getMonthRange(timestamp: Long): Pair<Long, Long> {
     val date = Instant.fromEpochMilliseconds(timestamp)
-        .toLocalDateTime(TimeZone.currentSystemDefault()).date
+        .toLocalDateTime(TimeZoneContext.System.currentTimeZone()).date
     val startOfMonth = LocalDate(date.year, date.month, 1)
     val startOfMonthMillis = LocalDateTime(startOfMonth.year, startOfMonth.month, 1, 0, 0, 0, 0)
-        .toInstant(TimeZone.currentSystemDefault()).toEpochMilliseconds()
+        .toInstant(TimeZoneContext.System.currentTimeZone(), TransitionHandler.USE_OFFSET_BEFORE).toEpochMilliseconds()
     val nextMonth = startOfMonth.plus(1, DateTimeUnit.MONTH)
     val startOfNextMonthMillis = LocalDateTime(nextMonth.year, nextMonth.month, 1, 0, 0, 0, 0)
-        .toInstant(TimeZone.currentSystemDefault()).toEpochMilliseconds()
+        .toInstant(TimeZoneContext.System.currentTimeZone(), TransitionHandler.USE_OFFSET_BEFORE).toEpochMilliseconds()
     return Pair(startOfMonthMillis, startOfNextMonthMillis - 1)
 }

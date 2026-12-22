@@ -3,6 +3,7 @@ package ap.panini.procrastaint.util
 import ap.panini.kwhen.TimeUnit
 import kotlinx.datetime.DateTimePeriod
 import kotlinx.datetime.TimeZone
+import kotlinx.datetime.TimeZoneContext
 import kotlinx.datetime.plus
 import kotlin.time.ExperimentalTime
 import kotlin.time.Instant
@@ -56,7 +57,7 @@ enum class Time {
 
     @OptIn(ExperimentalTime::class)
     fun incrementBy(curTime: Instant, amount: Int) =
-        incrementBy(curTime, amount, TimeZone.currentSystemDefault())
+        incrementBy(curTime, amount, TimeZoneContext.System.currentTimeZone())
 
     @OptIn(ExperimentalTime::class)
     fun incrementBy(curTime: Instant, amount: Int, timeZone: TimeZone) = when (this) {

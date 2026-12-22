@@ -8,7 +8,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import kotlinx.datetime.Month
-import kotlinx.datetime.TimeZone
+import kotlinx.datetime.TimeZoneContext
 import kotlinx.datetime.toLocalDateTime
 import okio.FileSystem
 import kotlin.test.Test
@@ -54,7 +54,8 @@ class ParserConfigTest {
         val parsed = parser.parse("tomorrow morning")
         assertTrue(parsed.times.isNotEmpty(), "Expected parsed times for 'tomorrow morning'")
         val startTime = parsed.times.first().startTimes.first()
-        val localTime = Instant.fromEpochMilliseconds(startTime).toLocalDateTime(TimeZone.currentSystemDefault())
+        val localTime = Instant.fromEpochMilliseconds(startTime)
+            .toLocalDateTime(TimeZoneContext.System.currentTimeZone())
         assertEquals(9, localTime.hour)
     }
 
@@ -64,7 +65,8 @@ class ParserConfigTest {
         val parsed = parser.parse("tomorrow morning")
         assertTrue(parsed.times.isNotEmpty(), "Expected parsed times for default parser")
         val startTime = parsed.times.first().startTimes.first()
-        val localTime = Instant.fromEpochMilliseconds(startTime).toLocalDateTime(TimeZone.currentSystemDefault())
+        val localTime = Instant.fromEpochMilliseconds(startTime)
+            .toLocalDateTime(TimeZoneContext.System.currentTimeZone())
         assertEquals(9, localTime.hour)
     }
 
@@ -79,7 +81,8 @@ class ParserConfigTest {
         val parsed = parser.parse("tomorrow morning")
         assertTrue(parsed.times.isNotEmpty(), "Expected parsed times for 'tomorrow morning'")
         val startTime = parsed.times.first().startTimes.first()
-        val localTime = Instant.fromEpochMilliseconds(startTime).toLocalDateTime(TimeZone.currentSystemDefault())
+        val localTime = Instant.fromEpochMilliseconds(startTime)
+            .toLocalDateTime(TimeZoneContext.System.currentTimeZone())
         assertEquals(6, localTime.hour)
     }
 
@@ -93,7 +96,8 @@ class ParserConfigTest {
         val parsedUS = parser.parse("Doctor visit 03/04/2026")
         assertTrue(parsedUS.times.isNotEmpty(), "Expected parsed times for US date")
         val startTimeUS = parsedUS.times.first().startTimes.first()
-        val localTimeUS = Instant.fromEpochMilliseconds(startTimeUS).toLocalDateTime(TimeZone.currentSystemDefault())
+        val localTimeUS = Instant.fromEpochMilliseconds(startTimeUS)
+            .toLocalDateTime(TimeZoneContext.System.currentTimeZone())
         assertEquals(Month.MARCH, localTimeUS.month)
         assertEquals(4, localTimeUS.day)
 
@@ -104,7 +108,8 @@ class ParserConfigTest {
         val parsedEU = parser.parse("Doctor visit 03/04/2026")
         assertTrue(parsedEU.times.isNotEmpty(), "Expected parsed times for EU date")
         val startTimeEU = parsedEU.times.first().startTimes.first()
-        val localTimeEU = Instant.fromEpochMilliseconds(startTimeEU).toLocalDateTime(TimeZone.currentSystemDefault())
+        val localTimeEU = Instant.fromEpochMilliseconds(startTimeEU)
+            .toLocalDateTime(TimeZoneContext.System.currentTimeZone())
         assertEquals(Month.APRIL, localTimeEU.month)
         assertEquals(3, localTimeEU.day)
     }
@@ -118,7 +123,8 @@ class ParserConfigTest {
         waitForCondition { parser.cachedConfig.useEuropeanDate }
         val parsedDMY = parser.parse("Doctor visit 03/04/2026")
         val startTimeDMY = parsedDMY.times.first().startTimes.first()
-        val localTimeDMY = Instant.fromEpochMilliseconds(startTimeDMY).toLocalDateTime(TimeZone.currentSystemDefault())
+        val localTimeDMY = Instant.fromEpochMilliseconds(startTimeDMY)
+            .toLocalDateTime(TimeZoneContext.System.currentTimeZone())
         assertEquals(Month.APRIL, localTimeDMY.month)
         assertEquals(3, localTimeDMY.day)
 
@@ -126,7 +132,8 @@ class ParserConfigTest {
         waitForCondition { !parser.cachedConfig.useEuropeanDate }
         val parsedMDY = parser.parse("Doctor visit 03/04/2026")
         val startTimeMDY = parsedMDY.times.first().startTimes.first()
-        val localTimeMDY = Instant.fromEpochMilliseconds(startTimeMDY).toLocalDateTime(TimeZone.currentSystemDefault())
+        val localTimeMDY = Instant.fromEpochMilliseconds(startTimeMDY)
+            .toLocalDateTime(TimeZoneContext.System.currentTimeZone())
         assertEquals(Month.MARCH, localTimeMDY.month)
         assertEquals(4, localTimeMDY.day)
     }
@@ -143,7 +150,8 @@ class ParserConfigTest {
         val parsed24 = parser.parse("meeting at 20:00")
         assertTrue(parsed24.times.isNotEmpty(), "Expected parsed times for 20:00")
         val startTime24 = parsed24.times.first().startTimes.first()
-        val localTime24 = Instant.fromEpochMilliseconds(startTime24).toLocalDateTime(TimeZone.currentSystemDefault())
+        val localTime24 = Instant.fromEpochMilliseconds(startTime24)
+            .toLocalDateTime(TimeZoneContext.System.currentTimeZone())
         assertEquals(20, localTime24.hour)
 
         repo.setTimeFormatMode(TimeFormatMode.H12)
@@ -153,7 +161,8 @@ class ParserConfigTest {
         val parsed12 = parser.parse("meeting at 8pm")
         assertTrue(parsed12.times.isNotEmpty(), "Expected parsed times for 8pm")
         val startTime12 = parsed12.times.first().startTimes.first()
-        val localTime12 = Instant.fromEpochMilliseconds(startTime12).toLocalDateTime(TimeZone.currentSystemDefault())
+        val localTime12 = Instant.fromEpochMilliseconds(startTime12)
+            .toLocalDateTime(TimeZoneContext.System.currentTimeZone())
         assertEquals(20, localTime12.hour)
     }
 }

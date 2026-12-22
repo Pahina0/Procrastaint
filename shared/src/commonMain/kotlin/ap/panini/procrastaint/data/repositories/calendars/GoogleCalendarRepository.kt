@@ -14,6 +14,7 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
 import kotlinx.datetime.TimeZone
+import kotlinx.datetime.TimeZoneContext
 import kotlin.time.Duration.Companion.minutes
 
 @Suppress("TooManyFunctions")
@@ -22,7 +23,7 @@ class GoogleCalendarRepository internal constructor(
     private val gcApi: GoogleCalendarApi,
     // forgets the tokens the HTTP client cached, so the next call loads the ones stored now
     private val clearAuthCache: () -> Unit = {},
-    private val timeZone: () -> TimeZone = { TimeZone.currentSystemDefault() },
+    private val timeZone: () -> TimeZone = { TimeZoneContext.System.currentTimeZone() },
 ) : CalendarRepository {
 
     private companion object {
