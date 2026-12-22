@@ -134,7 +134,10 @@ open class TaskRepository(
         editTask(oldTask, newTask)
     }
 
-    open suspend fun editTask(oldTask: Task, newTask: Task) {
+    open suspend fun editTask(oldTask: Task, editedTask: Task) {
+        // an edit never changes when the task was made
+        val newTask = editedTask.copy(taskInfo = editedTask.taskInfo.copy(createdAt = oldTask.taskInfo.createdAt))
+
         if (oldTask.meta.size != newTask.meta.size || oldTask.meta.zip(newTask.meta).any { (o, n) ->
                 o.repeatOften != n.repeatOften || o.repeatTag != n.repeatTag || o.startTime != n.startTime
             }
@@ -159,7 +162,8 @@ open class TaskRepository(
             }
         }
 
-        calendar?.updateTask(newTask)
+        // the stored task, so the calendar also gets its completions
+        calendar?.updateTask(getTaskOrNull(newTask.taskInfo.taskId) ?: newTask)
 
         notifyDataChanged()
     }

@@ -6,11 +6,11 @@ import androidx.datastore.preferences.core.Preferences
 import androidx.room.RoomDatabase
 import androidx.sqlite.driver.bundled.BundledSQLiteDriver
 import ap.panini.procrastaint.data.database.MIGRATION_2_3
+import ap.panini.procrastaint.data.database.MIGRATION_4_5
 import ap.panini.procrastaint.data.database.ProcrastaintDatabase
 import ap.panini.procrastaint.data.database.TaskChangeObserver
-import ap.panini.procrastaint.data.network.GoogleAuth
-import ap.panini.procrastaint.data.network.api.GoogleCalendarApi
-import ap.panini.procrastaint.data.network.api.createGoogleCalendarApi
+import ap.panini.procrastaint.data.network.createGoogleHttpClient
+import ap.panini.procrastaint.data.network.googleCalendarApi
 import ap.panini.procrastaint.data.repositories.NetworkCalendarRepository
 import ap.panini.procrastaint.data.repositories.PreferenceRepository
 import ap.panini.procrastaint.data.repositories.TaskRepository
@@ -18,32 +18,24 @@ import ap.panini.procrastaint.data.repositories.calendars.GoogleCalendarReposito
 import ap.panini.procrastaint.notifications.NotificationManager
 import ap.panini.procrastaint.util.Date
 import ap.panini.procrastaint.util.Parser
-import de.jensklingenberg.ktorfit.Ktorfit
-import de.jensklingenberg.ktorfit.converter.FlowConverterFactory
-import de.jensklingenberg.ktorfit.ktorfit
 import io.ktor.client.HttpClient
-import io.ktor.client.plugins.DefaultRequest
-import io.ktor.client.plugins.auth.Auth
-import io.ktor.client.plugins.auth.AuthConfig
-import io.ktor.client.plugins.contentnegotiation.ContentNegotiation
-import io.ktor.client.request.header
-import io.ktor.http.ContentType
-import io.ktor.http.HttpHeaders
-import io.ktor.serialization.kotlinx.json.json
+import io.ktor.client.plugins.auth.clearAuthTokens
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.IO
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
-import kotlinx.serialization.json.Json
 import okio.Path.Companion.toPath
+import org.koin.core.qualifier.named
 import org.koin.dsl.module
+
+private const val GoogleHttpClient = "google"
 
 val appModule = module {
     single<ProcrastaintDatabase> {
         getRoomDatabase(
             getDatabaseBuilder()
-                .addMigrations(MIGRATION_2_3)
+                .addMigrations(MIGRATION_2_3, MIGRATION_4_5)
                 .fallbackToDestructiveMigrationOnDowngrade(true)
         )
     }
@@ -65,62 +57,16 @@ val appModule = module {
         repo
     }
 
-    single {
-        getKtor(
-            GoogleCalendarApi.BASE_URL,
-        ) {
-            with(GoogleAuth) {
-                auth(get())
-            }
-        }
-            .createGoogleCalendarApi()
-    }
+    single(named(GoogleHttpClient)) { createGoogleHttpClient(get()) }
+    single { googleCalendarApi(get(named(GoogleHttpClient))) }
 
-    single { GoogleCalendarRepository(get(), get()) }
+    single {
+        val client = get<HttpClient>(named(GoogleHttpClient))
+        GoogleCalendarRepository(get(), get(), clearAuthCache = { client.clearAuthTokens() })
+    }
     single { NetworkCalendarRepository(get(), get(), get()) }
 
     single { Parser(get(), get()) }
-}
-
-private fun getKtor(
-    url: String,
-    authConfig: AuthConfig.() -> Unit = {}
-): Ktorfit {
-    return ktorfit {
-        converterFactories(FlowConverterFactory())
-        baseUrl(url)
-        httpClient(
-            HttpClient {
-                install(Auth) {
-                    authConfig()
-                }
-
-//                install(Logging) {
-//                    logger = object : Logger {
-//                        override fun log(message: String) {
-//                            println(message)
-//                        }
-//                    }
-//                    level = LogLevel.ALL
-//                }
-
-                install(DefaultRequest) {
-                    header(HttpHeaders.ContentType, ContentType.Application.Json)
-                }
-
-                install(ContentNegotiation) {
-                    json(
-
-                        Json {
-                            encodeDefaults = true
-                            isLenient = true
-                            ignoreUnknownKeys = true
-                        }
-                    )
-                }
-            }
-        )
-    }
 }
 
 private fun getRoomDatabase(builder: RoomDatabase.Builder<ProcrastaintDatabase>): ProcrastaintDatabase {

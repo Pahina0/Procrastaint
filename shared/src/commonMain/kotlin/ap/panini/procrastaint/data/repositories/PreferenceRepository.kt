@@ -30,6 +30,9 @@ open class PreferenceRepository(
         const val GOOGLE_ACCESS_TOKEN = "google_access_token"
         const val GOOGLE_CALENDAR_ID = "google_calendar_id"
 
+        // set once every task was saved again after the sync fixes (repeat interval, time zone, all-day events)
+        const val GOOGLE_EVENTS_REUPLOADED = "google_events_reuploaded_v2"
+
         const val ON_BOARDING_COMPLETE = "landing_page_complete"
         const val SHOW_COMPLETED_TASKS = "show_completed_tasks"
         const val SHOW_INCOMPLETE_TASKS = "show_incomplete_tasks"
@@ -71,6 +74,7 @@ open class PreferenceRepository(
             SHOW_GOOGLE_CALENDAR to true,
             KWHEN_USE_24 to false,
             KWHEN_USE_EUROPEAN_DATE to false,
+            GOOGLE_EVENTS_REUPLOADED to false,
         )
     }
 
@@ -118,6 +122,10 @@ open class PreferenceRepository(
 
     fun getBoolean(key: String): Flow<Boolean> = observe {
         it[booleanPreferencesKey(key)] ?: boolPreference[key]!!
+    }
+
+    suspend fun setBoolean(key: String, value: Boolean) {
+        dataStore.edit { it[booleanPreferencesKey(key)] = value }
     }
 
     suspend fun putBoolean(key: String, value: Boolean) {

@@ -17,6 +17,11 @@ data class NetworkSyncItem(
 
     val completionId: Long? = null,
 
+    /**
+     * The occurrence a CHECK or UNCHECK is for. Null on other actions and on items queued before this column existed.
+     */
+    val forTime: Long? = null,
+
     val failCount: Int = 0,
 
     @PrimaryKey(autoGenerate = true)

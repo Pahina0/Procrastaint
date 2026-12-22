@@ -16,6 +16,7 @@ import ap.panini.procrastaint.data.entities.TaskInfo
 import ap.panini.procrastaint.data.entities.TaskMeta
 import ap.panini.procrastaint.data.entities.TaskTag
 import ap.panini.procrastaint.data.entities.TaskTagCrossRef
+import ap.panini.procrastaint.util.Date
 
 @Database(
     entities = [
@@ -26,7 +27,7 @@ import ap.panini.procrastaint.data.entities.TaskTagCrossRef
         TaskTagCrossRef::class,
         NetworkSyncItem::class
     ],
-    version = 4,
+    version = 5,
     autoMigrations = [
         AutoMigration(from = 1, to = 2),
         AutoMigration(from = 3, to = 4)
@@ -52,6 +53,18 @@ val MIGRATION_2_3 = object : Migration(2, 3) {
         connection.execSQL("DROP TABLE `TaskTagCrossRef`")
         connection.execSQL("ALTER TABLE `TaskTagCrossRef_new` RENAME TO `TaskTagCrossRef`")
         connection.execSQL("CREATE INDEX IF NOT EXISTS `index_TaskTagCrossRef_tagId` ON `TaskTagCrossRef` (`tagId`)")
+    }
+}
+
+/**
+ * Adds the occurrence time to queued sync items and the creation time to tasks.
+ * Tasks that already exist get the time of the upgrade, as their real creation time was never stored.
+ */
+val MIGRATION_4_5 = object : Migration(4, 5) {
+    override fun migrate(connection: SQLiteConnection) {
+        connection.execSQL("ALTER TABLE `NetworkSyncItem` ADD COLUMN `forTime` INTEGER")
+        connection.execSQL("ALTER TABLE `TaskInfo` ADD COLUMN `createdAt` INTEGER NOT NULL DEFAULT 0")
+        connection.execSQL("UPDATE `TaskInfo` SET `createdAt` = ${Date.getTime()}")
     }
 }
 

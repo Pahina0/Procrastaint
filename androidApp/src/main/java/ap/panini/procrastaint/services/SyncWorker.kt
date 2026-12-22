@@ -15,9 +15,10 @@ class SyncWorker(
     params
 ) {
     override suspend fun doWork(): Result {
-        return when (nsRepo.trySync()) {
-            is CalendarRepository.Response.Success -> Result.success()
-            is CalendarRepository.Response.Error -> Result.retry()
+        return when (val response = nsRepo.trySync()) {
+            CalendarRepository.Response.Success -> Result.success()
+            CalendarRepository.Response.CalendarReset -> Result.retry()
+            is CalendarRepository.Response.Error -> if (response.retryable) Result.retry() else Result.success()
         }
     }
 }
