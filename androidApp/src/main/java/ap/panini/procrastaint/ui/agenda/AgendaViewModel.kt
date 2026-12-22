@@ -11,6 +11,7 @@ import ap.panini.procrastaint.data.repositories.calendars.GoogleCalendarReposito
 import ap.panini.procrastaint.ui.viewmodel.CheckableTaskViewModel
 import ap.panini.procrastaint.util.Date
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharedFlow
@@ -88,7 +89,8 @@ class AgendaViewModel(
             }
         }
 
-        // One task query covers both the agenda window and the focused month; each view filters its part.
+        // The agenda window and the focused month share one task query when their ranges overlap or touch;
+        // otherwise each gets its own query, so a far-away month never pulls in everything in between.
         val windowFlow = combine(todayStartFlow, focusedDateFlow) { todayStart, focusedDate ->
             val (monthStart, monthEnd) = getMonthRange(focusedDate)
             LoadWindow(
@@ -100,27 +102,14 @@ class AgendaViewModel(
         }.distinctUntilChanged()
 
         viewModelScope.launch {
-            val tasksInWindow = windowFlow
-                .map { Pair(it.queryFrom, it.queryTo) }
-                .distinctUntilChanged()
-                .flatMapLatest { (from, to) ->
-                    taskRepository.getTasks(
-                        from = from,
-                        to = to,
-                        includeNoTimeTasks = true
-                    )
+            // Each result is split by the window it was queried for, so a newer window never filters
+            // an older window's tasks while its own query is still loading.
+            windowFlow
+                .flatMapLatest { window -> loadWindowTasks(window) }
+                .collect { (scheduled, month) ->
+                    rawScheduledTasks.value = scheduled
+                    _uiState.update { it.copy(monthTasksByDate = month) }
                 }
-
-            combine(tasksInWindow, windowFlow) { tasks, window ->
-                val scheduled = tasks.filter { it.isWithin(window.scheduledFrom, window.scheduledTo) }
-                val month = tasks
-                    .filter { it.isWithin(window.monthStart, window.monthEnd) }
-                    .groupBy { getStartOfDay(it.currentEventTime) }
-                Pair(scheduled, month)
-            }.collect { (scheduled, month) ->
-                rawScheduledTasks.value = scheduled
-                _uiState.update { it.copy(monthTasksByDate = month) }
-            }
         }
 
         viewModelScope.launch {
@@ -253,6 +242,31 @@ class AgendaViewModel(
         return Pair(hasPermission, uniqueEvents.groupBy { getStartOfDay(it.startTime) })
     }
 
+    /**
+     * Tasks for [window]: the agenda window's tasks and the focused month's tasks grouped by day.
+     */
+    private fun loadWindowTasks(window: LoadWindow): Flow<Pair<List<TaskSingle>, Map<Long, List<TaskSingle>>>> {
+        fun query(from: Long, to: Long) = taskRepository.getTasks(from = from, to = to, includeNoTimeTasks = true)
+
+        val tasks = if (window.rangesTouch) {
+            query(window.queryFrom, window.queryTo).map { Pair(it, it) }
+        } else {
+            combine(
+                query(window.scheduledFrom, window.scheduledTo),
+                query(window.monthStart, window.monthEnd)
+            ) { scheduled, month -> Pair(scheduled, month) }
+        }
+
+        return tasks.map { (scheduled, month) ->
+            Pair(
+                scheduled.filter { it.isWithin(window.scheduledFrom, window.scheduledTo) },
+                month
+                    .filter { it.isWithin(window.monthStart, window.monthEnd) }
+                    .groupBy { getStartOfDay(it.currentEventTime) }
+            )
+        }
+    }
+
     private fun filterAndGroupScheduledTasks(
         tasks: List<TaskSingle>,
         selectedTagId: Long?,
@@ -284,6 +298,7 @@ class AgendaViewModel(
 
 /**
  * Time ranges the agenda needs: the scrolling agenda window and the focused month.
+ * [queryFrom]..[queryTo] covers both and is only queried when [rangesTouch].
  */
 private data class LoadWindow(
     val scheduledFrom: Long,
@@ -291,6 +306,9 @@ private data class LoadWindow(
     val monthStart: Long,
     val monthEnd: Long
 ) {
+    /** Whether the two ranges overlap or sit next to each other, so one query can cover both. */
+    val rangesTouch: Boolean get() = scheduledFrom <= monthEnd + 1 && monthStart <= scheduledTo + 1
+
     val queryFrom: Long get() = minOf(scheduledFrom, monthStart)
     val queryTo: Long get() = maxOf(scheduledTo, monthEnd)
 }
