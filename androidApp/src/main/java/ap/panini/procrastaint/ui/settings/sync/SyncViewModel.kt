@@ -29,7 +29,9 @@ class SyncViewModel(
     }
 
     fun deleteItem(item: NetworkSyncItem) {
-        nsRepository.deleteSyncItem(item)
+        viewModelScope.launch {
+            nsRepository.deleteSyncItem(item)
+        }
     }
 
     fun sync() {

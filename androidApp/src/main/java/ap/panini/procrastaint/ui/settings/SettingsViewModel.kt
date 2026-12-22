@@ -4,6 +4,7 @@ import androidx.compose.runtime.Immutable
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import ap.panini.procrastaint.data.repositories.DeviceCalendarRepository
+import ap.panini.procrastaint.data.repositories.NetworkCalendarRepository
 import ap.panini.procrastaint.data.repositories.PreferenceRepository
 import ap.panini.procrastaint.data.repositories.calendars.GoogleCalendarRepository
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -14,6 +15,7 @@ import kotlinx.coroutines.launch
 
 class SettingsViewModel(
     private val googleCalendarRepository: GoogleCalendarRepository,
+    private val networkCalendarRepository: NetworkCalendarRepository,
     private val deviceCalendarRepository: DeviceCalendarRepository? = null,
     private val preferenceRepository: PreferenceRepository? = null
 ) : ViewModel() {
@@ -64,7 +66,7 @@ class SettingsViewModel(
 
     fun googleLogout() {
         viewModelScope.launch {
-            googleCalendarRepository.logout()
+            networkCalendarRepository.logoutGoogle()
         }
     }
 

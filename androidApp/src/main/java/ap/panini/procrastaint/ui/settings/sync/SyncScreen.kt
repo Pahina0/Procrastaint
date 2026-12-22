@@ -230,6 +230,14 @@ private fun SyncItem(
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
 
+                item.forTime?.let { forTime ->
+                    Text(
+                        text = "Occurrence: ${forTime.toRFC3339()}",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+
                 Text(
                     text = item.time.toRFC3339(),
                     style = MaterialTheme.typography.labelSmall,
