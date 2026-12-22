@@ -12,6 +12,7 @@ import ap.panini.procrastaint.ui.settings.parser.ParserSettingsViewModel
 import ap.panini.procrastaint.ui.settings.sync.SyncViewModel
 import ap.panini.procrastaint.ui.tag.TagViewModel
 import ap.panini.procrastaint.ui.widget.UpcomingWidgetViewModel
+import ap.panini.procrastaint.ui.widget.WidgetRefresher
 import org.koin.android.ext.koin.androidApplication
 import org.koin.androidx.workmanager.dsl.worker
 import org.koin.core.module.dsl.viewModel
@@ -27,10 +28,11 @@ val androidModule = module {
 
     single { DeviceCalendarRepository(androidApplication()) }
     single { UpcomingWidgetViewModel(get()) }
+    single { WidgetRefresher(androidApplication(), get()) }
 
     single { GoogleAuth(androidApplication()) }
 
-    single<RepositoryCallback> { WidgetUpdaterCallback(androidApplication()) }
+    single<RepositoryCallback> { WidgetUpdaterCallback(get()) }
 
     worker { SyncWorker(get(), get(), it.get()) }
     worker { NotificationWorker(get(), get(), it.get()) }

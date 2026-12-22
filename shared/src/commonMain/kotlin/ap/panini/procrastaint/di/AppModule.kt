@@ -7,6 +7,7 @@ import androidx.room.RoomDatabase
 import androidx.sqlite.driver.bundled.BundledSQLiteDriver
 import ap.panini.procrastaint.data.database.MIGRATION_2_3
 import ap.panini.procrastaint.data.database.ProcrastaintDatabase
+import ap.panini.procrastaint.data.database.TaskChangeObserver
 import ap.panini.procrastaint.data.network.GoogleAuth
 import ap.panini.procrastaint.data.network.api.GoogleCalendarApi
 import ap.panini.procrastaint.data.network.api.createGoogleCalendarApi
@@ -49,6 +50,7 @@ val appModule = module {
 
     single { get<ProcrastaintDatabase>().getTaskDao() }
     single { get<ProcrastaintDatabase>().getNetworkSyncDao() }
+    single { TaskChangeObserver(get()) }
     single { createDataStore() }
 
     single { NotificationManager() }

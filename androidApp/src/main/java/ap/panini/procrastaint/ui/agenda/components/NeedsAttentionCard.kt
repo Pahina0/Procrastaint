@@ -284,12 +284,13 @@ private fun OverdueTagPill(
 @OptIn(ExperimentalTime::class)
 internal fun formatOverdueAge(
     eventTimeMs: Long,
-    timeZone: TimeZone = TimeZone.currentSystemDefault()
+    timeZone: TimeZone = TimeZone.currentSystemDefault(),
+    clock: Clock = Clock.System
 ): String {
     if (eventTimeMs <= 0L) return "Overdue"
     val eventDate = Instant.fromEpochMilliseconds(eventTimeMs)
         .toLocalDateTime(timeZone).date
-    val today = Clock.System.now().toLocalDateTime(timeZone).date
+    val today = clock.now().toLocalDateTime(timeZone).date
     val daysAgo = eventDate.daysUntil(today)
 
     return when {
