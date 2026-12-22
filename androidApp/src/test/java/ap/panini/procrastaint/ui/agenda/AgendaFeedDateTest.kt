@@ -1,5 +1,7 @@
 package ap.panini.procrastaint.ui.agenda
 
+import ap.panini.procrastaint.ui.agenda.components.agendaDayBlockSize
+import ap.panini.procrastaint.ui.agenda.components.buildAgendaIndex
 import ap.panini.procrastaint.ui.agenda.components.computeAgendaDates
 import ap.panini.procrastaint.ui.agenda.components.formatAgendaHeaderDate
 import ap.panini.procrastaint.ui.agenda.components.isTodayDate
@@ -14,6 +16,7 @@ import java.util.Locale
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
+import kotlin.test.assertNull
 import kotlin.test.assertTrue
 import kotlin.time.Clock
 import kotlin.time.ExperimentalTime
@@ -210,5 +213,74 @@ class AgendaFeedDateTest {
         assertTrue(result.contains(futureInstant), "Expected future date $futureDate to be in feed")
         val lastDate = Instant.fromEpochMilliseconds(result.last()).toLocalDateTime(timeZone).date
         assertTrue(lastDate > futureDate, "Expected feed to extend beyond focused future date")
+    }
+
+    @Test
+    fun testComputeAgendaDatesStartsAtEarliestDateWhenHistoryOpen() {
+        val todayInstant = LocalDate(2026, 10, 24).atStartOfDayIn(timeZone).toEpochMilliseconds()
+        val earliest = LocalDate(2026, 10, 20).atStartOfDayIn(timeZone).toEpochMilliseconds()
+        val beforeEarliest = LocalDate(2026, 10, 18).atStartOfDayIn(timeZone).toEpochMilliseconds()
+
+        val result = computeAgendaDates(
+            todayStart = todayInstant,
+            focusedDate = todayInstant,
+            taskDates = setOf(beforeEarliest),
+            eventDates = emptySet(),
+            isFilterActive = false,
+            timeZone = timeZone,
+            earliestDate = earliest
+        )
+
+        assertEquals(earliest, result.first())
+        assertTrue(beforeEarliest !in result, "Dates before the earliest day stay hidden")
+        val firstFive = result.take(5).map { Instant.fromEpochMilliseconds(it).toLocalDateTime(timeZone).date }
+        assertEquals((20..24).map { LocalDate(2026, 10, it) }, firstFive)
+    }
+
+    @Test
+    fun testBuildAgendaIndexPlacesOverdueBeforeToday() {
+        val day = 86_400_000L
+        val today = 10 * day
+        val past = today - day
+        val tomorrow = today + day
+
+        val index = buildAgendaIndex(
+            dates = listOf(past, today, tomorrow),
+            blockSizes = mapOf(
+                past to agendaDayBlockSize(eventCount = 0, taskCount = 2),
+                today to agendaDayBlockSize(eventCount = 1, taskCount = 0),
+                tomorrow to agendaDayBlockSize(eventCount = 0, taskCount = 1)
+            ),
+            today = today,
+            leadingCount = 1,
+            overdueItemCount = 3
+        )
+
+        // row(0) | past: header + 2 tasks (1..3) | overdue (4..6) | today: header + event + empty (7..9) | tomorrow
+        assertEquals(1, index.dateToIndex[past])
+        assertEquals(4, index.overdueStartIndex)
+        assertEquals(7, index.dateToIndex[today])
+        assertEquals(10, index.dateToIndex[tomorrow])
+        assertEquals(past, index.indexToDate[0])
+        assertEquals(today, index.indexToDate[5])
+        assertEquals(tomorrow, index.indexToDate[11])
+    }
+
+    @Test
+    fun testBuildAgendaIndexWithoutOverdueOrRow() {
+        val day = 86_400_000L
+        val today = 10 * day
+
+        val index = buildAgendaIndex(
+            dates = listOf(today, today + day),
+            blockSizes = mapOf(today to agendaDayBlockSize(eventCount = 0, taskCount = 2)),
+            today = today,
+            leadingCount = 0,
+            overdueItemCount = 0
+        )
+
+        assertEquals(0, index.dateToIndex[today])
+        assertEquals(3, index.dateToIndex[today + day])
+        assertNull(index.overdueStartIndex)
     }
 }

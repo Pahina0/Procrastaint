@@ -13,7 +13,6 @@ import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -22,6 +21,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import ap.panini.procrastaint.ui.settings.components.Section
 import ap.panini.procrastaint.ui.settings.components.SettingsItem
+import ap.panini.procrastaint.ui.settings.components.SettingsSwitch
 
 @Composable
 fun Sync(
@@ -51,11 +51,11 @@ fun Sync(
             },
             trailingItem = {
                 if (!hasDeviceCalendarPermission) {
-                    FilledTonalButton(onClick = onRequestDeviceCalendarPermission) {
+                    FilledTonalButton(onClick = onRequestDeviceCalendarPermission, shapes = ButtonDefaults.shapes()) {
                         Text("Connect")
                     }
                 } else {
-                    Switch(
+                    SettingsSwitch(
                         checked = showDeviceCalendar,
                         onCheckedChange = onToggleDeviceCalendar
                     )
@@ -74,7 +74,7 @@ fun Sync(
             },
             trailingItem = {
                 if (!isLoggedInGoogle) {
-                    FilledTonalButton(onClick = { loginGoogle(context) }) {
+                    FilledTonalButton(onClick = { loginGoogle(context) }, shapes = ButtonDefaults.shapes()) {
                         Text("Connect")
                     }
                 } else {
@@ -82,11 +82,12 @@ fun Sync(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        Switch(
+                        SettingsSwitch(
                             checked = showGoogleCalendar,
                             onCheckedChange = onToggleGoogleCalendar
                         )
                         OutlinedButton(
+                            shapes = ButtonDefaults.shapes(),
                             onClick = logoutGoogle,
                             colors = ButtonDefaults.outlinedButtonColors(
                                 contentColor = MaterialTheme.colorScheme.error

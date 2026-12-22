@@ -1,20 +1,29 @@
 package ap.panini.procrastaint.ui.settings.components
 
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Cake
+import androidx.compose.material.icons.outlined.Check
 import androidx.compose.material3.Icon
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Switch
+import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.tooling.preview.Preview
+import ap.panini.procrastaint.ui.components.GroupedInnerCorner
 
+/**
+ * A settings row. Inside a grouped [Section] it draws its own `surfaceContainer` tile with small
+ * corners; the section rounds the group's outer corners.
+ */
 @Composable
 fun SettingsItem(
     icon: ImageVector,
@@ -25,15 +34,17 @@ fun SettingsItem(
     trailingItem: @Composable () -> Unit = {},
 ) {
     ListItem(
-        modifier = modifier.then(
-            if (onClick != null) {
-                Modifier.clickable(onClick = onClick)
-            } else {
-                Modifier
-            }
-        ),
+        modifier = modifier
+            .clip(RoundedCornerShape(GroupedInnerCorner))
+            .then(
+                if (onClick != null) {
+                    Modifier.clickable(onClick = onClick)
+                } else {
+                    Modifier
+                }
+            ),
         colors = ListItemDefaults.colors(
-            containerColor = Color.Transparent
+            containerColor = MaterialTheme.colorScheme.surfaceContainer
         ),
         leadingContent = {
             Icon(
@@ -63,6 +74,31 @@ fun SettingsItem(
     )
 }
 
+/** Switch with the Material 3 Expressive check icon in the thumb while on. */
+@Composable
+fun SettingsSwitch(
+    checked: Boolean,
+    onCheckedChange: (Boolean) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    Switch(
+        checked = checked,
+        onCheckedChange = onCheckedChange,
+        modifier = modifier,
+        thumbContent = if (checked) {
+            {
+                Icon(
+                    imageVector = Icons.Outlined.Check,
+                    contentDescription = null,
+                    modifier = Modifier.size(SwitchDefaults.IconSize)
+                )
+            }
+        } else {
+            null
+        }
+    )
+}
+
 @Preview
 @Composable
 private fun SettingsTextPreview() {
@@ -71,6 +107,6 @@ private fun SettingsTextPreview() {
         "Major text that is super duppper long and long and goes on forever",
         subtext = "minor text that is super duppper long and long and goes on forever",
     ) {
-        Switch(checked = false, onCheckedChange = {})
+        SettingsSwitch(checked = true, onCheckedChange = {})
     }
 }

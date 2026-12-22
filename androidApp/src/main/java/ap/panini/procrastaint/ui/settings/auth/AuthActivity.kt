@@ -7,7 +7,8 @@ import androidx.activity.compose.setContent
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
-import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.ContainedLoadingIndicator
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.Scaffold
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -21,6 +22,7 @@ import org.koin.android.ext.android.get
 
 class AuthActivity : ComponentActivity() {
 
+    @OptIn(ExperimentalMaterial3ExpressiveApi::class)
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
 
@@ -39,7 +41,7 @@ class AuthActivity : ComponentActivity() {
                             .padding(it)
                             .fillMaxSize()
                     ) {
-                        CircularProgressIndicator(modifier = Modifier.align(Alignment.Center))
+                        ContainedLoadingIndicator(modifier = Modifier.align(Alignment.Center))
                     }
                 }
             }

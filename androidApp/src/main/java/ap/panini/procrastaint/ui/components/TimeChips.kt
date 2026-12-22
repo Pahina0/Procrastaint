@@ -1,5 +1,10 @@
 package ap.panini.procrastaint.ui.components
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.ExitTransition
+import androidx.compose.animation.core.MutableTransitionState
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.scaleIn
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.FlowRowScope
@@ -13,13 +18,25 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.key
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.unit.dp
 import ap.panini.procrastaint.util.Date.formatMilliseconds
 import ap.panini.procrastaint.util.ParsedTime
 
+private const val PopInInitialScale = 0.6f
+private const val StartContainerAlpha = 0.5f
+private const val EndContainerAlpha = 0.6f
+private const val RepeatContainerAlpha = 0.5f
+
 /**
  * displays all the times of the auto parsed data
+ *
+ * Each chip pops in when the parser first recognizes it, so the user sees the parse happen as they
+ * type.
  */
 @Composable
 fun TimeChips(
@@ -34,52 +51,36 @@ fun TimeChips(
     ) {
         leadingContent()
 
-        currentAutoParsed?.startTimes?.forEach { time ->
-            AssistChip(
-                onClick = { },
-                leadingIcon = {
-                    Icon(
-                        imageVector = Icons.Outlined.Schedule,
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.primary
-                    )
-                },
-                label = {
-                    Text(
+        currentAutoParsed?.startTimes?.forEachIndexed { index, time ->
+            key("start", index) {
+                PopIn {
+                    ParsedChip(
+                        icon = Icons.Outlined.Schedule,
+                        iconTint = MaterialTheme.colorScheme.primary,
                         text = time.formatMilliseconds(currentAutoParsed.tagsTimeStart),
-                        style = MaterialTheme.typography.labelMedium
+                        containerColor = MaterialTheme.colorScheme.secondaryContainer.copy(
+                            alpha = StartContainerAlpha
+                        ),
+                        labelColor = MaterialTheme.colorScheme.onSecondaryContainer
                     )
-                },
-                colors = AssistChipDefaults.assistChipColors(
-                    containerColor = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.5f),
-                    labelColor = MaterialTheme.colorScheme.onSecondaryContainer
-                ),
-                border = null
-            )
+                }
+            }
         }
 
         currentAutoParsed?.endTime?.let {
-            AssistChip(
-                onClick = { },
-                leadingIcon = {
-                    Icon(
-                        imageVector = Icons.Outlined.Event,
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.tertiary
-                    )
-                },
-                label = {
-                    Text(
+            key("end") {
+                PopIn {
+                    ParsedChip(
+                        icon = Icons.Outlined.Event,
+                        iconTint = MaterialTheme.colorScheme.tertiary,
                         text = it.formatMilliseconds(currentAutoParsed.tagsTimeEnd),
-                        style = MaterialTheme.typography.labelMedium
+                        containerColor = MaterialTheme.colorScheme.tertiaryContainer.copy(
+                            alpha = EndContainerAlpha
+                        ),
+                        labelColor = MaterialTheme.colorScheme.onTertiaryContainer
                     )
-                },
-                colors = AssistChipDefaults.assistChipColors(
-                    containerColor = MaterialTheme.colorScheme.tertiaryContainer.copy(alpha = 0.6f),
-                    labelColor = MaterialTheme.colorScheme.onTertiaryContainer
-                ),
-                border = null
-            )
+                }
+            }
         }
 
         currentAutoParsed?.let { time ->
@@ -92,27 +93,75 @@ fun TimeChips(
                 "Every ${time.repeatOften} ${repeatTag.name.lowercase()}s"
             }
 
-            AssistChip(
-                leadingIcon = {
-                    Icon(
-                        Icons.Outlined.Repeat,
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.primary
-                    )
-                },
-                onClick = { },
-                label = {
-                    Text(
+            key("repeat") {
+                PopIn {
+                    ParsedChip(
+                        icon = Icons.Outlined.Repeat,
+                        iconTint = MaterialTheme.colorScheme.primary,
                         text = repeatLabel,
-                        style = MaterialTheme.typography.labelMedium
+                        containerColor = MaterialTheme.colorScheme.primaryContainer.copy(
+                            alpha = RepeatContainerAlpha
+                        ),
+                        labelColor = MaterialTheme.colorScheme.onPrimaryContainer
                     )
-                },
-                colors = AssistChipDefaults.assistChipColors(
-                    containerColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.5f),
-                    labelColor = MaterialTheme.colorScheme.onPrimaryContainer
-                ),
-                border = null
-            )
+                }
+            }
         }
+    }
+}
+
+@Composable
+private fun ParsedChip(
+    icon: ImageVector,
+    iconTint: Color,
+    text: String,
+    containerColor: Color,
+    labelColor: Color,
+    modifier: Modifier = Modifier
+) {
+    AssistChip(
+        onClick = { },
+        modifier = modifier,
+        leadingIcon = {
+            Icon(
+                imageVector = icon,
+                contentDescription = null,
+                tint = iconTint
+            )
+        },
+        label = {
+            Text(
+                text = text,
+                style = MaterialTheme.typography.labelMedium
+            )
+        },
+        colors = AssistChipDefaults.assistChipColors(
+            containerColor = containerColor,
+            labelColor = labelColor
+        ),
+        border = null
+    )
+}
+
+/**
+ * Pops its content in (scale + fade on the expressive spatial/effects springs) the first time it
+ * enters composition.
+ */
+@Composable
+fun PopIn(
+    modifier: Modifier = Modifier,
+    content: @Composable () -> Unit
+) {
+    val visibleState = remember { MutableTransitionState(false).apply { targetState = true } }
+    AnimatedVisibility(
+        visibleState = visibleState,
+        modifier = modifier,
+        enter = scaleIn(
+            animationSpec = MaterialTheme.motionScheme.fastSpatialSpec(),
+            initialScale = PopInInitialScale
+        ) + fadeIn(MaterialTheme.motionScheme.fastEffectsSpec()),
+        exit = ExitTransition.None
+    ) {
+        content()
     }
 }

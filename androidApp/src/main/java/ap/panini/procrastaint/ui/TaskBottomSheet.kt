@@ -1,27 +1,43 @@
 package ap.panini.procrastaint.ui
 
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Check
 import androidx.compose.material.icons.outlined.DeleteOutline
-import androidx.compose.material.icons.outlined.EventBusy
 import androidx.compose.material.icons.outlined.Sync
 import androidx.compose.material.icons.outlined.SyncDisabled
-import androidx.compose.material3.AssistChip
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.ButtonGroup
+import androidx.compose.material3.ButtonGroupDefaults
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
@@ -38,6 +54,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardCapitalization
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import ap.panini.procrastaint.data.entities.TaskTag
 import ap.panini.procrastaint.resources.Res
@@ -56,7 +74,6 @@ import ap.panini.procrastaint.resources.save_changes
 import ap.panini.procrastaint.resources.save_task
 import ap.panini.procrastaint.resources.stop_repeating
 import ap.panini.procrastaint.resources.stop_repeating_message
-import ap.panini.procrastaint.resources.stop_repeating_task
 import ap.panini.procrastaint.resources.stop_repeating_title
 import ap.panini.procrastaint.resources.task_hint_examples
 import ap.panini.procrastaint.resources.title_label
@@ -69,7 +86,10 @@ import kotlinx.coroutines.launch
 import org.jetbrains.compose.resources.stringArrayResource
 import org.jetbrains.compose.resources.stringResource
 
-@OptIn(ExperimentalMaterial3Api::class)
+private val ActionButtonHeight = ButtonDefaults.MediumContainerHeight
+private const val StopRepeatingBorderAlpha = 0.5f
+
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun TaskBottomSheet(
     state: MainActivityViewModel.MainUiState,
@@ -152,12 +172,12 @@ fun TaskBottomSheet(
                         is MainActivityViewModel.MainUiState.Mode.Create -> stringResource(Res.string.new_task)
                         is MainActivityViewModel.MainUiState.Mode.Edit -> stringResource(Res.string.edit_task)
                     },
-                    style = MaterialTheme.typography.titleLarge,
-                    fontWeight = FontWeight.SemiBold
+                    style = MaterialTheme.typography.titleLargeEmphasized
                 )
 
                 if (state.mode is MainActivityViewModel.MainUiState.Mode.Edit) {
                     IconButton(
+                        shapes = IconButtonDefaults.shapes(),
                         onClick = { showDeleteDialog = true }
                     ) {
                         Icon(
@@ -204,7 +224,13 @@ fun TaskBottomSheet(
                 show = false
             ).text
 
-            if (state.task.isNotBlank() && cleanedText != state.task.trim() && cleanedText.isNotBlank()) {
+            AnimatedVisibility(
+                visible = state.task.isNotBlank() && cleanedText != state.task.trim() && cleanedText.isNotBlank(),
+                enter = fadeIn(MaterialTheme.motionScheme.defaultEffectsSpec()) +
+                    expandVertically(MaterialTheme.motionScheme.fastSpatialSpec()),
+                exit = fadeOut(MaterialTheme.motionScheme.fastEffectsSpec()) +
+                    shrinkVertically(MaterialTheme.motionScheme.fastSpatialSpec())
+            ) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically,
@@ -243,72 +269,145 @@ fun TaskBottomSheet(
                 is MainActivityViewModel.MainUiState.Mode.Create -> {
                     Button(
                         onClick = { saveTask() },
-                        modifier = Modifier.fillMaxWidth(),
+                        shapes = ButtonDefaults.shapesFor(ActionButtonHeight),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(min = ActionButtonHeight),
                         enabled = state.task.isNotBlank(),
-                        shape = MaterialTheme.shapes.medium
+                        contentPadding = ButtonDefaults.contentPaddingFor(ActionButtonHeight)
                     ) {
                         Icon(
                             imageVector = Icons.Outlined.Check,
                             contentDescription = null,
-                            modifier = Modifier.size(18.dp)
+                            modifier = Modifier.size(ButtonDefaults.iconSizeFor(ActionButtonHeight))
                         )
+                        Spacer(modifier = Modifier.width(ButtonDefaults.iconSpacingFor(ActionButtonHeight)))
                         Text(
                             text = stringResource(Res.string.save_task),
-                            modifier = Modifier.padding(start = 8.dp),
-                            style = MaterialTheme.typography.labelLarge
+                            style = ButtonDefaults.textStyleFor(ActionButtonHeight)
                         )
                     }
                 }
 
                 is MainActivityViewModel.MainUiState.Mode.Edit -> {
-                    Column(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalArrangement = Arrangement.spacedBy(10.dp)
-                    ) {
+                    if (state.mode.repeated) {
+                        EditActionGroup(
+                            saveEnabled = state.task.isNotBlank(),
+                            onSave = saveTask,
+                            onStopRepeating = { showStopRepeatingDialog = true }
+                        )
+                    } else {
                         Button(
                             onClick = { saveTask() },
-                            modifier = Modifier.fillMaxWidth(),
+                            shapes = ButtonDefaults.shapesFor(ActionButtonHeight),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .heightIn(min = ActionButtonHeight),
                             enabled = state.task.isNotBlank(),
-                            shape = MaterialTheme.shapes.medium
+                            contentPadding = ButtonDefaults.contentPaddingFor(ActionButtonHeight)
                         ) {
                             Text(
                                 text = stringResource(Res.string.save_changes),
-                                style = MaterialTheme.typography.labelLarge
+                                style = ButtonDefaults.textStyleFor(ActionButtonHeight)
                             )
-                        }
-
-                        if (state.mode.repeated) {
-                            OutlinedButton(
-                                onClick = { showStopRepeatingDialog = true },
-                                modifier = Modifier.fillMaxWidth(),
-                                shape = MaterialTheme.shapes.medium,
-                                colors = ButtonDefaults.outlinedButtonColors(
-                                    contentColor = MaterialTheme.colorScheme.error
-                                ),
-                                border = BorderStroke(
-                                    width = 1.dp,
-                                    color = MaterialTheme.colorScheme.error.copy(alpha = 0.5f)
-                                )
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Outlined.EventBusy,
-                                    contentDescription = null,
-                                    modifier = Modifier.size(18.dp),
-                                    tint = MaterialTheme.colorScheme.error
-                                )
-                                Text(
-                                    text = stringResource(Res.string.stop_repeating_task),
-                                    modifier = Modifier.padding(start = 8.dp),
-                                    style = MaterialTheme.typography.labelMedium,
-                                    color = MaterialTheme.colorScheme.error,
-                                    fontWeight = FontWeight.Medium
-                                )
-                            }
                         }
                     }
                 }
             }
         }
+    }
+}
+
+/**
+ * "Stop repeating" and "Save changes" side by side in an expressive button group: the pressed
+ * button widens while its neighbor compresses, and both morph shape on press.
+ */
+@Composable
+private fun EditActionGroup(
+    saveEnabled: Boolean,
+    onSave: () -> Unit,
+    onStopRepeating: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val stopInteraction = remember { MutableInteractionSource() }
+    val saveInteraction = remember { MutableInteractionSource() }
+    // Short label: this button shares the row with Save, so it can't fit "Stop Repeating Task".
+    val stopLabel = stringResource(Res.string.stop_repeating)
+    val saveLabel = stringResource(Res.string.save_changes)
+
+    ButtonGroup(
+        overflowIndicator = { menuState -> ButtonGroupDefaults.OverflowIndicator(menuState) },
+        modifier = modifier.fillMaxWidth()
+    ) {
+        customItem(
+            buttonGroupContent = {
+                OutlinedButton(
+                    onClick = onStopRepeating,
+                    shapes = ButtonDefaults.shapesFor(ActionButtonHeight),
+                    interactionSource = stopInteraction,
+                    modifier = Modifier
+                        .weight(1f)
+                        .heightIn(min = ActionButtonHeight)
+                        .animateWidth(stopInteraction),
+                    colors = ButtonDefaults.outlinedButtonColors(
+                        contentColor = MaterialTheme.colorScheme.error
+                    ),
+                    border = BorderStroke(
+                        width = 1.dp,
+                        color = MaterialTheme.colorScheme.error.copy(alpha = StopRepeatingBorderAlpha)
+                    ),
+                    contentPadding = ButtonDefaults.contentPaddingFor(ActionButtonHeight)
+                ) {
+                    Text(
+                        text = stopLabel,
+                        style = ButtonDefaults.textStyleFor(ActionButtonHeight),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+            },
+            menuContent = { menuState ->
+                DropdownMenuItem(
+                    text = { Text(stopLabel) },
+                    onClick = {
+                        menuState.dismiss()
+                        onStopRepeating()
+                    }
+                )
+            }
+        )
+        customItem(
+            buttonGroupContent = {
+                Button(
+                    onClick = onSave,
+                    shapes = ButtonDefaults.shapesFor(ActionButtonHeight),
+                    enabled = saveEnabled,
+                    interactionSource = saveInteraction,
+                    modifier = Modifier
+                        .weight(1f)
+                        .heightIn(min = ActionButtonHeight)
+                        .animateWidth(saveInteraction),
+                    contentPadding = ButtonDefaults.contentPaddingFor(ActionButtonHeight)
+                ) {
+                    Text(
+                        text = saveLabel,
+                        style = ButtonDefaults.textStyleFor(ActionButtonHeight),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+            },
+            menuContent = { menuState ->
+                DropdownMenuItem(
+                    text = { Text(saveLabel) },
+                    enabled = saveEnabled,
+                    onClick = {
+                        menuState.dismiss()
+                        onSave()
+                    }
+                )
+            }
+        )
     }
 }
 
@@ -321,28 +420,40 @@ private fun ActionList(
     viewing: Int,
     currentViewingSize: Int
 ) {
-    AssistChip(
+    val isCycling = viewing != -1 && viewing != currentViewingSize
+    val slideSpec = MaterialTheme.motionScheme.fastSpatialSpec<IntOffset>()
+    val fadeSpec = MaterialTheme.motionScheme.fastEffectsSpec<Float>()
+    FilledTonalButton(
         onClick = { viewNextParsed() },
-        label = {
+        shapes = ButtonDefaults.shapes(),
+        modifier = Modifier.heightIn(min = ButtonDefaults.ExtraSmallContainerHeight),
+        contentPadding = ButtonDefaults.contentPaddingFor(ButtonDefaults.ExtraSmallContainerHeight)
+    ) {
+        Icon(
+            imageVector = if (isCycling) Icons.Outlined.Sync else Icons.Outlined.SyncDisabled,
+            contentDescription = stringResource(Res.string.cycle_times),
+            modifier = Modifier.size(ButtonDefaults.iconSizeFor(ButtonDefaults.ExtraSmallContainerHeight))
+        )
+        Spacer(
+            modifier = Modifier.width(ButtonDefaults.iconSpacingFor(ButtonDefaults.ExtraSmallContainerHeight))
+        )
+        // Slide the label so cycling to the next interpretation reads as moving through a list.
+        AnimatedContent(
+            targetState = viewing,
+            transitionSpec = {
+                (slideInVertically(slideSpec) { it } + fadeIn(fadeSpec)) togetherWith
+                    (slideOutVertically(slideSpec) { -it } + fadeOut(fadeSpec))
+            },
+            label = "ParseCycle"
+        ) { current ->
             Text(
-                text = when (viewing) {
+                text = when (current) {
                     -1 -> stringResource(Res.string.no_time)
                     currentViewingSize -> stringResource(Res.string.ignored)
-                    else -> "${viewing + 1} of $currentViewingSize"
+                    else -> "${current + 1} of $currentViewingSize"
                 },
-                style = MaterialTheme.typography.labelSmall
-            )
-        },
-        leadingIcon = {
-            Icon(
-                imageVector = if (viewing != -1 && viewing != currentViewingSize) {
-                    Icons.Outlined.Sync
-                } else {
-                    Icons.Outlined.SyncDisabled
-                },
-                contentDescription = stringResource(Res.string.cycle_times),
-                modifier = Modifier.size(16.dp)
+                style = ButtonDefaults.textStyleFor(ButtonDefaults.ExtraSmallContainerHeight)
             )
         }
-    )
+    }
 }

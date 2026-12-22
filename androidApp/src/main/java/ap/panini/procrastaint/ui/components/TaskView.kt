@@ -1,8 +1,9 @@
 package ap.panini.procrastaint.ui.components
 
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.Animatable
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -28,11 +29,16 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
@@ -41,18 +47,27 @@ import androidx.compose.ui.unit.sp
 import ap.panini.procrastaint.data.entities.TaskSingle
 import ap.panini.procrastaint.util.Date.formatMilliseconds
 import ap.panini.procrastaint.util.Time
+import kotlinx.coroutines.launch
 
-private val TaskCardCornerRadius = 14.dp
 private const val TaskCompletedAlpha = 0.5f
 private const val DimmedContentAlpha = 0.6f
-private const val TagContainerAlpha = 0.08f
+private const val CheckPulseScale = 0.97f
 private val AccentBarWidth = 4.dp
 private val AccentBarHeight = 36.dp
 private val AccentBarCornerRadius = 2.dp
 private val CheckboxSize = 36.dp
 private val TagDotSize = 6.dp
 private val RepeatIconSize = 12.dp
+private val TaskHorizontalMargin = 16.dp
 
+/**
+ * A single task row.
+ *
+ * Rows are meant to be stacked into grouped lists: pass [shape] from
+ * [groupedItemShape] so consecutive rows share large outer corners and small inner corners. The
+ * tag color is carried by the accent bar and tag dot, not the container, so a group reads as one
+ * surface.
+ */
 @Composable
 fun TaskView(
     task: TaskSingle,
@@ -60,12 +75,34 @@ fun TaskView(
     onEdit: (taskId: TaskSingle) -> Unit,
     modifier: Modifier = Modifier,
     showFullDate: Boolean = false,
-    recentlyCompleted: Set<Pair<Long, Long>> = emptySet()
+    recentlyCompleted: Set<Pair<Long, Long>> = emptySet(),
+    shape: Shape = groupedItemShape(0, 1),
+    isMissed: Boolean = false,
 ) {
     var expanded by remember { mutableStateOf(false) }
     val isDone = task.completed != null || recentlyCompleted.contains(
         Pair(task.taskId, task.currentEventTime)
     )
+
+    val haptics = LocalHapticFeedback.current
+    val scope = rememberCoroutineScope()
+    val pulse = remember { Animatable(1f) }
+    val pressSpec = MaterialTheme.motionScheme.fastSpatialSpec<Float>()
+    val releaseSpec = MaterialTheme.motionScheme.defaultSpatialSpec<Float>()
+
+    // Checking a task is the app's core reward moment: give it a short squash-and-release pulse
+    // plus a haptic tick, triggered from the user action (not from state) so rows scrolling into
+    // view never pulse on their own.
+    val onCheckWithFeedback: () -> Unit = {
+        haptics.performHapticFeedback(
+            if (isDone) HapticFeedbackType.ToggleOff else HapticFeedbackType.ToggleOn
+        )
+        scope.launch {
+            pulse.animateTo(CheckPulseScale, pressSpec)
+            pulse.animateTo(1f, releaseSpec)
+        }
+        onCheck(task)
+    }
 
     val primaryTag = task.tags.firstOrNull()
     val primaryTagColor = primaryTag?.toRgbOrNull()?.let {
@@ -74,11 +111,26 @@ fun TaskView(
 
     val dimmedColor = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = DimmedContentAlpha)
 
-    val accentColor = if (isDone) {
-        dimmedColor
-    } else {
-        primaryTagColor
-    }
+    val effectsSpec = MaterialTheme.motionScheme.defaultEffectsSpec<Color>()
+    val accentColor by animateColorAsState(
+        targetValue = if (isDone) dimmedColor else primaryTagColor,
+        animationSpec = effectsSpec,
+        label = "TaskAccentColor"
+    )
+    val containerColor by animateColorAsState(
+        targetValue = if (isDone) {
+            MaterialTheme.colorScheme.surfaceContainerLowest.copy(alpha = TaskCompletedAlpha)
+        } else {
+            MaterialTheme.colorScheme.surfaceContainerLow
+        },
+        animationSpec = effectsSpec,
+        label = "TaskContainerColor"
+    )
+    val titleColor by animateColorAsState(
+        targetValue = if (isDone) dimmedColor else MaterialTheme.colorScheme.onSurface,
+        animationSpec = effectsSpec,
+        label = "TaskTitleColor"
+    )
 
     val groupName = primaryTag?.displayTitle?.ifBlank { primaryTag.title }
 
@@ -97,18 +149,16 @@ fun TaskView(
     }
 
     Card(
+        onClick = { onEdit(task) },
         modifier = modifier
             .fillMaxWidth()
-            .padding(horizontal = 16.dp, vertical = 3.dp)
-            .combinedClickable(onClick = { onEdit(task) }),
-        shape = RoundedCornerShape(TaskCardCornerRadius),
-        colors = CardDefaults.cardColors(
-            containerColor = when {
-                isDone -> MaterialTheme.colorScheme.surfaceContainerLowest.copy(alpha = TaskCompletedAlpha)
-                task.tags.isNotEmpty() -> primaryTagColor.copy(alpha = TagContainerAlpha)
-                else -> MaterialTheme.colorScheme.surfaceContainerLow
-            }
-        )
+            .padding(horizontal = TaskHorizontalMargin)
+            .graphicsLayer {
+                scaleX = pulse.value
+                scaleY = pulse.value
+            },
+        shape = shape,
+        colors = CardDefaults.cardColors(containerColor = containerColor)
     ) {
         Row(
             modifier = Modifier
@@ -129,7 +179,7 @@ fun TaskView(
 
             Checkbox(
                 checked = isDone,
-                onCheckedChange = { onCheck(task) },
+                onCheckedChange = { onCheckWithFeedback() },
                 modifier = Modifier.size(CheckboxSize),
                 colors = CheckboxDefaults.colors(
                     checkedColor = dimmedColor,
@@ -160,11 +210,7 @@ fun TaskView(
                                 TextDecoration.None
                             }
                         ),
-                        color = if (isDone) {
-                            dimmedColor
-                        } else {
-                            MaterialTheme.colorScheme.onSurface
-                        },
+                        color = titleColor,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.weight(1f, fill = false)
@@ -195,11 +241,26 @@ fun TaskView(
                     }
                 }
 
-                // Bottom Row: Time (bottom-left) • Group name • Description
+                // Bottom Row: Missed • Time (bottom-left) • Group name • Description
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(4.dp)
                 ) {
+                    if (isMissed) {
+                        Text(
+                            text = "Missed",
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = FontWeight.SemiBold,
+                            color = MaterialTheme.colorScheme.error
+                        )
+                        if (timeString != null) {
+                            Text(
+                                text = "•",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.outline
+                            )
+                        }
+                    }
                     if (timeString != null) {
                         Text(
                             text = timeString,
@@ -214,7 +275,7 @@ fun TaskView(
                     }
 
                     if (!groupName.isNullOrBlank()) {
-                        if (timeString != null) {
+                        if (timeString != null || isMissed) {
                             Text(
                                 text = "•",
                                 style = MaterialTheme.typography.labelSmall,
@@ -238,7 +299,7 @@ fun TaskView(
                     }
 
                     if (task.description.isNotBlank()) {
-                        if (timeString != null || !groupName.isNullOrBlank()) {
+                        if (timeString != null || !groupName.isNullOrBlank() || isMissed) {
                             Text(
                                 text = "•",
                                 style = MaterialTheme.typography.labelSmall,

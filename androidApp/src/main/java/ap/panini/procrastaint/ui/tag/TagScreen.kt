@@ -6,7 +6,7 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.MoreVert
@@ -16,9 +16,11 @@ import androidx.compose.material.icons.outlined.FolderDelete
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.LargeTopAppBar
+import androidx.compose.material3.IconButtonDefaults
+import androidx.compose.material3.LargeFlexibleTopAppBar
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBarDefaults
@@ -30,7 +32,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.nestedscroll.nestedScroll
-import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import ap.panini.procrastaint.resources.Res
@@ -40,15 +42,17 @@ import ap.panini.procrastaint.resources.delete_tag_title
 import ap.panini.procrastaint.resources.delete_with_tasks_title
 import ap.panini.procrastaint.ui.MainActivityViewModel
 import ap.panini.procrastaint.ui.components.EmptyPage
+import ap.panini.procrastaint.ui.components.GroupedItemGap
 import ap.panini.procrastaint.ui.components.ScreenScaffold
 import ap.panini.procrastaint.ui.components.TaskView
+import ap.panini.procrastaint.ui.components.groupedItemShape
 import ap.panini.procrastaint.ui.navigation.Route
 import ap.panini.procrastaint.ui.tag.components.DeleteConfirmationDialog
 import org.jetbrains.compose.resources.stringResource
 import org.koin.androidx.compose.koinViewModel
 import org.koin.core.parameter.parametersOf
 
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun TagScreen(
     args: Route.Tag,
@@ -75,15 +79,18 @@ fun TagScreen(
             .fillMaxSize()
             .nestedScroll(scrollBehavior.nestedScrollConnection),
         topBar = {
-            LargeTopAppBar(
+            LargeFlexibleTopAppBar(
                 scrollBehavior = scrollBehavior,
                 title = {
                     Text(
                         tag?.displayTitle?.ifBlank { tagTitle } ?: tagTitle
                     )
                 },
+                subtitle = {
+                    Text("${incompleteTasks.size} to do \u00B7 ${completedTasks.size} completed")
+                },
                 navigationIcon = {
-                    IconButton(onClick = { onNavigateBack() }) {
+                    IconButton(onClick = { onNavigateBack() }, shapes = IconButtonDefaults.shapes()) {
                         Icon(
                             imageVector = Icons.AutoMirrored.Filled.ArrowBack,
                             contentDescription = "Back"
@@ -92,6 +99,7 @@ fun TagScreen(
                 },
                 actions = {
                     IconButton(
+                        shapes = IconButtonDefaults.shapes(),
                         onClick = { showMenu = true },
                     ) {
                         Icon(Icons.Default.MoreVert, contentDescription = "More options")
@@ -146,6 +154,9 @@ fun TagScreen(
                 modifier = Modifier.padding(padding)
             )
         } else {
+            val itemFadeInSpec = MaterialTheme.motionScheme.defaultEffectsSpec<Float>()
+            val itemPlacementSpec = MaterialTheme.motionScheme.defaultSpatialSpec<IntOffset>()
+            val itemFadeOutSpec = MaterialTheme.motionScheme.fastEffectsSpec<Float>()
             LazyColumn(
                 modifier = Modifier
                     .fillMaxSize()
@@ -153,42 +164,61 @@ fun TagScreen(
                 contentPadding = PaddingValues(bottom = 88.dp)
             ) {
                 if (incompleteTasks.isNotEmpty()) {
-                    item {
+                    item(key = "header_todo") {
                         Text(
                             text = "To Do (${incompleteTasks.size})",
-                            style = MaterialTheme.typography.titleSmall,
-                            fontWeight = FontWeight.SemiBold,
+                            style = MaterialTheme.typography.titleSmallEmphasized,
                             color = MaterialTheme.colorScheme.primary,
-                            modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp)
+                            modifier = Modifier
+                                .padding(horizontal = 16.dp, vertical = 12.dp)
+                                .animateItem()
                         )
                     }
-                    items(incompleteTasks, key = { it.taskId }) { task ->
+                    itemsIndexed(incompleteTasks, key = { _, task -> task.taskId }) { index, task ->
                         TaskView(
                             task = task,
                             onCheck = viewModel::checkTask,
                             onEdit = activityViewModel::editCreatedTask,
-                            showFullDate = true
+                            showFullDate = true,
+                            shape = groupedItemShape(index, incompleteTasks.size),
+                            modifier = Modifier
+                                .padding(vertical = GroupedItemGap / 2)
+                                .animateItem(
+                                    fadeInSpec = itemFadeInSpec,
+                                    placementSpec = itemPlacementSpec,
+                                    fadeOutSpec = itemFadeOutSpec
+                                )
                         )
                     }
                 }
 
                 if (completedTasks.isNotEmpty()) {
-                    item {
+                    item(key = "header_completed") {
                         Text(
                             text = "Completed (${completedTasks.size})",
-                            style = MaterialTheme.typography.titleSmall,
-                            fontWeight = FontWeight.SemiBold,
+                            style = MaterialTheme.typography.titleSmallEmphasized,
                             color = MaterialTheme.colorScheme.outline,
-                            modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp)
+                            modifier = Modifier
+                                .padding(horizontal = 16.dp, vertical = 12.dp)
+                                .animateItem()
                         )
                     }
 
-                    items(completedTasks.asReversed(), key = { it.taskId }) { task ->
+                    val completedReversed = completedTasks.asReversed()
+                    itemsIndexed(completedReversed, key = { _, task -> task.taskId }) { index, task ->
                         TaskView(
                             task = task,
                             onCheck = viewModel::checkTask,
                             onEdit = activityViewModel::editCreatedTask,
-                            showFullDate = true
+                            showFullDate = true,
+                            shape = groupedItemShape(index, completedReversed.size),
+                            modifier = Modifier
+                                .padding(vertical = GroupedItemGap / 2)
+                                .animateItem(
+                                    fadeInSpec = itemFadeInSpec,
+                                    placementSpec = itemPlacementSpec,
+                                    fadeOutSpec = itemFadeOutSpec
+                                )
                         )
                     }
                 }
