@@ -17,8 +17,8 @@ android {
         applicationId = "ap.panini.procrastaint"
         minSdk = 24
         targetSdk = 37
-        versionCode = 9
-        versionName = "0.0.8"
+        versionCode = 10
+        versionName = "0.0.9"
     }
     buildFeatures {
         buildConfig = true
