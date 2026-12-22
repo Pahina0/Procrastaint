@@ -510,6 +510,7 @@ class AgendaViewModelTest {
         override suspend fun getTask(id: Long): Task = error("stub")
         override suspend fun getTaskOrNull(id: Long): Task? = null
         override suspend fun getCompletion(id: Long): TaskCompletion = error("stub")
+        override suspend fun getAllTaskIds(): List<Long> = error("stub")
         override fun getTasks(
             from: Long,
             to: Long?,

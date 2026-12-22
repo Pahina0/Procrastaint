@@ -14,6 +14,7 @@ import ap.panini.procrastaint.data.entities.TaskMeta
 import ap.panini.procrastaint.data.entities.TaskSingle
 import ap.panini.procrastaint.data.entities.TaskTag
 import ap.panini.procrastaint.data.entities.TaskTagCrossRef
+import ap.panini.procrastaint.util.Date
 import kotlinx.coroutines.flow.Flow
 
 @Suppress("TooManyFunctions")
@@ -91,6 +92,9 @@ interface TaskDao {
     @Query("""SELECT * FROM TaskCompletion WHERE completionId = :id""")
     suspend fun getCompletion(id: Long): TaskCompletion
 
+    @Query("""SELECT taskId FROM TaskInfo""")
+    suspend fun getAllTaskIds(): List<Long>
+
     /**
      * Inserts a task with its tags and metas in a single transaction so observers only re-query once.
      * Tags must already be validated (see [ap.panini.procrastaint.data.repositories.TaskRepository.upsertTaskTag]).
@@ -99,7 +103,8 @@ interface TaskDao {
      */
     @Transaction
     suspend fun insertFullTask(task: Task): Long {
-        val id = insertTaskInfo(task.taskInfo)
+        val taskInfo = task.taskInfo.let { if (it.createdAt == 0L) it.copy(createdAt = Date.getTime()) else it }
+        val id = insertTaskInfo(taskInfo)
 
         task.tags.forEach { tag ->
             val tagId = if (tag.tagId != 0L) {
@@ -132,7 +137,8 @@ interface TaskDao {
     @Transaction
     suspend fun replaceFullTask(oldTask: TaskInfo, newTask: Task): Long {
         deleteFullTask(oldTask)
-        return insertFullTask(newTask)
+        // the task is the same one to the user, so it keeps when it was created
+        return insertFullTask(newTask.copy(taskInfo = newTask.taskInfo.copy(createdAt = oldTask.createdAt)))
     }
 
     /**

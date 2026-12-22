@@ -158,6 +158,8 @@ class FakeTaskDao : TaskDao {
         return taskCompletions.getValue(id)
     }
 
+    override suspend fun getAllTaskIds(): List<Long> = taskInfos.keys.toList()
+
     private fun matchesTime(
         meta: TaskMeta,
         from: Long,
@@ -403,5 +405,26 @@ class TaskRepositoryTest {
         assertNotNull(todayRecurring)
         assertEquals(Time.DAY, todayRecurring.repeatTag)
         assertNull(todayRecurring.completed)
+    }
+
+    @Test
+    fun testEditingKeepsWhenTheTaskWasMade() = runBlocking {
+        val fakeDao = FakeTaskDao()
+        val repository = TaskRepository(fakeDao)
+        repository.insertTask(Task(TaskInfo(title = "Untimed"), meta = listOf(TaskMeta())))
+        val stored = fakeDao.getTask(fakeDao.getAllTaskIds().single())
+        val createdAt = stored.taskInfo.createdAt
+        assertTrue(createdAt > 0)
+
+        // an edit from the parser has no creation time of its own
+        repository.editTask(stored, stored.copy(taskInfo = stored.taskInfo.copy(title = "Renamed", createdAt = 0)))
+        assertEquals(createdAt, fakeDao.getTask(stored.taskInfo.taskId).taskInfo.createdAt)
+
+        // a schedule change rebuilds the task, but it keeps its creation time too
+        repository.editTask(
+            fakeDao.getTask(stored.taskInfo.taskId),
+            stored.copy(taskInfo = stored.taskInfo.copy(createdAt = 0), meta = listOf(TaskMeta(startTime = 5_000L)))
+        )
+        assertEquals(createdAt, fakeDao.getTask(fakeDao.getAllTaskIds().single()).taskInfo.createdAt)
     }
 }
