@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+    Colors for the static widget picker preview (res/layout/upcoming_widget_preview.xml).
+    They mirror Glance's default Material 3 widget palette so the preview matches the live widget.
+    These defaults are only a fallback: previewLayout is used on Android 12+ (see values-v31).
+-->
+<resources>
+    <color name="widget_preview_background">#FFE0F3FF</color>
+    <color name="widget_preview_surface">#FFFFFBFE</color>
+    <color name="widget_preview_on_surface">#FF1C1B1F</color>
+    <color name="widget_preview_on_surface_variant">#FF49454F</color>
+    <color name="widget_preview_primary">#FF6750A4</color>
+    <color name="widget_preview_on_primary">#FFFFFFFF</color>
+    <color name="widget_preview_primary_container">#FFEADDFF</color>
+    <color name="widget_preview_on_primary_container">#FF21005D</color>
+    <color name="widget_preview_tag_health">#FF2E9D6A</color>
+</resources>

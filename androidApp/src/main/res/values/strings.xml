@@ -5,5 +5,19 @@
     <string name="shortcut_add_task_long_label">View upcoming tasks</string>
     <string name="shortcut_add_task_disabled_message">Shortcut to add a task is disabled.</string>
 
-    <string name="add_button_widget_description">View upcoming tasks</string>
+    <string name="add_button_widget_description">Upcoming and missed tasks at a glance</string>
+
+    <!-- Sample content for the widget picker preview -->
+    <string name="widget_preview_title">Upcoming</string>
+    <string name="widget_preview_subtitle">Next 7 days</string>
+    <string name="widget_preview_add">Add task</string>
+    <string name="widget_preview_today">Today</string>
+    <string name="widget_preview_tomorrow">Tomorrow</string>
+    <string name="widget_preview_task_gym">Gym</string>
+    <string name="widget_preview_task_gym_time">5:00PM</string>
+    <string name="widget_preview_task_gym_tag">#health</string>
+    <string name="widget_preview_task_laundry">Do laundry</string>
+    <string name="widget_preview_task_laundry_time">7:30PM</string>
+    <string name="widget_preview_task_doctor">Doctor visit</string>
+    <string name="widget_preview_task_doctor_time">10:00AM</string>
 </resources>

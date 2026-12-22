@@ -9,6 +9,7 @@ import ap.panini.procrastaint.data.entities.TaskMeta
 import ap.panini.procrastaint.data.entities.TaskSingle
 import ap.panini.procrastaint.data.entities.TaskTag
 import ap.panini.procrastaint.data.entities.TaskTagCrossRef
+import ap.panini.procrastaint.data.models.ResolvedDateTimeFormat
 import ap.panini.procrastaint.data.repositories.TaskRepository
 import ap.panini.procrastaint.util.Date
 import kotlinx.coroutines.Dispatchers
@@ -23,19 +24,38 @@ import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
+import kotlinx.datetime.LocalDateTime
+import kotlinx.datetime.TimeZone
+import kotlinx.datetime.toInstant
 import kotlin.test.AfterTest
 import kotlin.test.BeforeTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
+import kotlin.test.assertNotEquals
 import kotlin.test.assertTrue
+import kotlin.time.Clock
+import kotlin.time.ExperimentalTime
+import kotlin.time.Instant
 
 private const val OneHourMillis = 3600000L
 private const val OneDayMillis = 86400000L
 private const val UndoDelayMillis = 1501L
 
-@OptIn(ExperimentalCoroutinesApi::class)
+@OptIn(ExperimentalCoroutinesApi::class, ExperimentalTime::class)
 class UpcomingWidgetViewModelTest {
+
+    private class MutableClock(var instant: Instant) : Clock {
+        override fun now(): Instant = instant
+    }
+
+    // Row time labels are formatted in the system zone, so build fixtures in it as well.
+    private val zone = TimeZone.currentSystemDefault()
+
+    // 2026-12-22 15:00 local; day starts are computed from this clock, not the machine's.
+    private val clock = MutableClock(LocalDateTime(2026, 12, 22, 15, 0).toInstant(zone))
+    private val todayStart = LocalDateTime(2026, 12, 22, 0, 0).toInstant(zone).toEpochMilliseconds()
+    private val originalDisplayConfig = Date.displayConfig
 
     private val testDispatcher = UnconfinedTestDispatcher()
 
@@ -48,6 +68,7 @@ class UpcomingWidgetViewModelTest {
         Dispatchers.setMain(testDispatcher)
         fakeTaskDao = FakeTaskDaoStub()
         fakeTaskRepository = FakeTaskRepository(fakeTaskDao)
+        Date.displayConfig = ResolvedDateTimeFormat(use24Hour = false, useEuropeanDate = false)
     }
 
     @AfterTest
@@ -55,17 +76,17 @@ class UpcomingWidgetViewModelTest {
         createdViewModels.forEach { it.viewModelScope.cancel() }
         createdViewModels.clear()
         Dispatchers.resetMain()
+        Date.displayConfig = originalDisplayConfig
     }
 
     private fun createViewModel(): UpcomingWidgetViewModel {
-        val vm = UpcomingWidgetViewModel(fakeTaskRepository)
+        val vm = UpcomingWidgetViewModel(fakeTaskRepository, clock) { zone }
         createdViewModels.add(vm)
         return vm
     }
 
     @Test
     fun testOverdueTasksEmitsIncompleteTasksDueBeforeToday() = runTest {
-        val todayStart = Date.getTodayStart()
         val overdueTask = createTask(id = 1L, title = "Overdue task", eventTime = todayStart - OneDayMillis)
 
         fakeTaskRepository.overdueTasksFlow.value = listOf(overdueTask)
@@ -82,7 +103,6 @@ class UpcomingWidgetViewModelTest {
 
     @Test
     fun testUpcomingTasksEmitsTasksFromTodayOnwards() = runTest {
-        val todayStart = Date.getTodayStart()
         val upcomingTask = createTask(id = 2L, title = "Upcoming task", eventTime = todayStart + OneHourMillis)
 
         fakeTaskRepository.upcomingTasksFlow.value = listOf(upcomingTask)
@@ -99,7 +119,6 @@ class UpcomingWidgetViewModelTest {
 
     @Test
     fun testToggleTaskCompletionResolvesOverdueTasks() = runTest {
-        val todayStart = Date.getTodayStart()
         val overdueTask = createTask(id = 10L, title = "Overdue 10", eventTime = todayStart - OneHourMillis)
 
         fakeTaskRepository.overdueTasksFlow.value = listOf(overdueTask)
@@ -124,7 +143,6 @@ class UpcomingWidgetViewModelTest {
 
     @Test
     fun testToggleTaskCompletionResolvesUpcomingTasks() = runTest {
-        val todayStart = Date.getTodayStart()
         val upcomingTask = createTask(id = 20L, title = "Upcoming 20", eventTime = todayStart + OneHourMillis)
 
         fakeTaskRepository.upcomingTasksFlow.value = listOf(upcomingTask)
@@ -145,6 +163,79 @@ class UpcomingWidgetViewModelTest {
         assertEquals(1, fakeTaskRepository.addedCompletions.size)
         assertEquals(upcomingTask.taskId, fakeTaskRepository.addedCompletions.first().taskId)
         assertFalse(viewModel.recentlyCompleted.value.contains(completedKey))
+    }
+
+    @Test
+    fun testUiStateGroupsByDayWithRelativeLabels() = runTest {
+        fakeTaskRepository.upcomingTasksFlow.value = listOf(
+            createTask(id = 1L, title = "Later today", eventTime = todayStart + 20 * OneHourMillis),
+            createTask(id = 2L, title = "Tomorrow task", eventTime = todayStart + OneDayMillis + OneHourMillis),
+            createTask(id = 3L, title = "Earlier today", eventTime = todayStart + 9 * OneHourMillis)
+        )
+
+        val viewModel = createViewModel()
+        backgroundScope.launch(testDispatcher) { viewModel.uiState.collect() }
+
+        val state = viewModel.uiState.value
+        assertEquals(todayStart, state.todayStart)
+        assertEquals(listOf("Today", "Tomorrow"), state.days.map { it.label })
+        assertTrue(state.days.first().isToday)
+        assertEquals(listOf("Earlier today", "Later today"), state.days.first().rows.map { it.task.title })
+        assertEquals(2, state.days.first().remainingCount)
+        // Rows under a day header carry only the time, never a relative day word.
+        assertEquals("9:00AM", state.days.first().rows.first().timeLabel)
+    }
+
+    @Test
+    fun testMidnightRolloverShiftsLabelsAndMovesUnfinishedTasksToMissed() = runTest {
+        fakeTaskRepository.upcomingTasksFlow.value = listOf(
+            createTask(id = 1L, title = "Today task", eventTime = todayStart + 18 * OneHourMillis),
+            createTask(id = 2L, title = "Tomorrow task", eventTime = todayStart + OneDayMillis + OneHourMillis)
+        )
+
+        val viewModel = createViewModel()
+        backgroundScope.launch(testDispatcher) { viewModel.uiState.collect() }
+        assertEquals(listOf("Today", "Tomorrow"), viewModel.uiState.value.days.map { it.label })
+
+        // The clock passes midnight; the repository has not re-emitted anything yet.
+        clock.instant = Instant.fromEpochMilliseconds(todayStart + OneDayMillis + 5 * 60_000L)
+        viewModel.refresh()
+
+        val state = viewModel.uiState.value
+        assertEquals(todayStart + OneDayMillis, state.todayStart)
+        assertEquals(todayStart + OneDayMillis, fakeTaskRepository.queriedOverdueBefore)
+        assertEquals(listOf("Today"), state.days.map { it.label })
+        assertEquals("Tomorrow task", state.days.single().rows.single().task.title)
+        assertEquals("Today task", state.overdue.single().task.title)
+        assertEquals("Yesterday · 6:00PM", state.overdue.single().timeLabel)
+    }
+
+    @Test
+    fun testRefreshAlwaysProducesNewStateEvenWhenDataIsUnchanged() = runTest {
+        fakeTaskRepository.upcomingTasksFlow.value = listOf(
+            createTask(id = 1L, title = "Task", eventTime = todayStart + 18 * OneHourMillis)
+        )
+
+        val viewModel = createViewModel()
+        backgroundScope.launch(testDispatcher) { viewModel.uiState.collect() }
+        val before = viewModel.uiState.value
+
+        viewModel.refresh()
+
+        val after = viewModel.uiState.value
+        assertNotEquals(before, after)
+        assertEquals(before.days, after.days)
+    }
+
+    @Test
+    fun testPreviewStateShowsTodayAndTomorrow() {
+        val state = previewState(clock, zone)
+
+        assertEquals(todayStart, state.todayStart)
+        assertTrue(state.overdue.isEmpty())
+        assertEquals(listOf("Today", "Tomorrow"), state.days.map { it.label })
+        assertEquals(listOf("Gym", "Do laundry"), state.days.first().rows.map { it.task.title })
+        assertEquals(listOf("Doctor visit"), state.days.last().rows.map { it.task.title })
     }
 
     private fun createTask(
