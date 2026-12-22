@@ -21,6 +21,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
@@ -188,13 +189,14 @@ class AgendaViewModelTest {
         val viewModel = createViewModel()
         val tag = TaskTag(displayTitle = "Work", title = "work", info = "", color = "#FF0000", tagId = 1L)
 
-        fakeTaskDao.existingTag = null
+        // isValidTag reads the tags already loaded into the UI state instead of the database
+        fakeTaskRepository.tagsFlow.value = emptyList()
         assertTrue(viewModel.isValidTag(tag))
 
-        fakeTaskDao.existingTag = tag
+        fakeTaskRepository.tagsFlow.value = listOf(tag)
         assertTrue(viewModel.isValidTag(tag))
 
-        fakeTaskDao.existingTag = tag.copy(tagId = 2L)
+        fakeTaskRepository.tagsFlow.value = listOf(tag.copy(tagId = 2L))
         assertFalse(viewModel.isValidTag(tag))
     }
 
@@ -239,7 +241,9 @@ class AgendaViewModelTest {
         // Day 1: Task 1 and 2 are scheduled, none are overdue (< day1Start)
         assertEquals(0, viewModel.uiState.value.overdueTasks.size)
         assertEquals(day1Start, fakeTaskRepository.lastOverdueBefore)
-        assertTrue(fakeTaskRepository.getTasksCalls.any { it.first == day1Start })
+        // one query covers both the agenda window and the focused month, so it must include today
+        assertTrue(fakeTaskRepository.getTasksCalls.any { it.covers(day1Start) })
+        assertEquals(2, viewModel.uiState.value.scheduledTasksByDate.values.sumOf { it.size })
 
         // Midnight rollover: simulatedToday becomes day2Start
         simulatedToday = day2Start
@@ -249,7 +253,10 @@ class AgendaViewModelTest {
         assertEquals(1, viewModel.uiState.value.overdueTasks.size)
         assertEquals("Task on Day 1", viewModel.uiState.value.overdueTasks.first().title)
         assertEquals(day2Start, fakeTaskRepository.lastOverdueBefore)
-        assertTrue(fakeTaskRepository.getTasksCalls.any { it.first == day2Start })
+        assertTrue(fakeTaskRepository.getTasksCalls.any { it.covers(day2Start) })
+        // Day 1's task is no longer in the agenda window
+        val scheduledAfter = viewModel.uiState.value.scheduledTasksByDate.values.flatten()
+        assertEquals(listOf("Task on Day 2"), scheduledAfter.map { it.title })
     }
 
     @Test
@@ -293,6 +300,79 @@ class AgendaViewModelTest {
         assertFalse(viewModel.uiState.value.externalEventsByDate.isEmpty())
         assertEquals(1, viewModel.uiState.value.externalEventsByDate[eventDay]?.size)
     }
+
+    @Test
+    fun testFarAwayMonthIsQueriedOnItsOwn() = runTest {
+        val todayStart = getStartOfDay(1_700_000_000_000L)
+        val farFocus = todayStart - 730L * 86400000L
+        val (farMonthStart, farMonthEnd) = getMonthRange(farFocus)
+        val farTask = createTask(id = 1L, title = "Old task", eventTime = farMonthStart + 3600000L)
+
+        fakeTaskRepository.scheduledTasksProvider = { from, to ->
+            listOf(farTask).filter { it.currentEventTime in from..(to ?: Long.MAX_VALUE) }
+        }
+
+        val viewModel = AgendaViewModel(
+            taskRepository = fakeTaskRepository,
+            preferenceRepository = fakePreferenceRepository,
+            todayStartProvider = { todayStart }
+        )
+        createdViewModels.add(viewModel)
+        fakeTaskRepository.getTasksCalls.clear()
+
+        viewModel.setFocusedDate(farFocus)
+
+        // the month gets its own query instead of one spanning the two years up to today
+        assertTrue(fakeTaskRepository.getTasksCalls.contains(Pair(farMonthStart, farMonthEnd)))
+        assertFalse(fakeTaskRepository.getTasksCalls.any { it.covers(farMonthEnd) && it.covers(todayStart) })
+        assertEquals(
+            listOf("Old task"),
+            viewModel.uiState.value.monthTasksByDate.values.flatten().map { it.title }
+        )
+        assertTrue(viewModel.uiState.value.scheduledTasksByDate.isEmpty())
+    }
+
+    @Test
+    fun testMonthGridKeepsOldTasksUntilNewMonthLoads() = runTest {
+        val todayStart = getStartOfDay(1_700_000_000_000L)
+        val (previousMonthStart, _) = getMonthRange(getMonthRange(todayStart).first - 1)
+        val currentTask = createTask(id = 1L, title = "This month", eventTime = todayStart + 3600000L)
+        val previousTask = createTask(id = 2L, title = "Last month", eventTime = previousMonthStart + 3600000L)
+        val allTasks = listOf(currentTask, previousTask)
+
+        fakeTaskRepository.scheduledTasksProvider = { from, to ->
+            allTasks.filter { it.currentEventTime in from..(to ?: Long.MAX_VALUE) }
+        }
+
+        val viewModel = AgendaViewModel(
+            taskRepository = fakeTaskRepository,
+            preferenceRepository = fakePreferenceRepository,
+            todayStartProvider = { todayStart }
+        )
+        createdViewModels.add(viewModel)
+        assertEquals(
+            listOf("This month"),
+            viewModel.uiState.value.monthTasksByDate.values.flatten().map { it.title }
+        )
+
+        // queries reaching back before today stay pending until released
+        fakeTaskRepository.holdQuery = { from, _ -> from < todayStart }
+        viewModel.setFocusedDate(previousMonthStart)
+
+        // the previous month has not loaded yet, so the grid still shows what it had
+        assertEquals(
+            listOf("This month"),
+            viewModel.uiState.value.monthTasksByDate.values.flatten().map { it.title }
+        )
+
+        fakeTaskRepository.releaseHeldQueries()
+        assertEquals(
+            listOf("Last month"),
+            viewModel.uiState.value.monthTasksByDate.values.flatten().map { it.title }
+        )
+    }
+
+    private fun Pair<Long, Long?>.covers(time: Long) = first <= time && (second ?: Long.MAX_VALUE) >= time
 
     private fun createTask(
         id: Long,
@@ -343,6 +423,17 @@ class AgendaViewModelTest {
         var overdueTasksProvider: ((Long) -> List<TaskSingle>)? = null
         var scheduledTasksProvider: ((Long, Long?) -> List<TaskSingle>)? = null
 
+        /** Queries matching this emit nothing until [releaseHeldQueries], like a slow database read. */
+        var holdQuery: ((Long, Long?) -> Boolean)? = null
+        private val heldQueries = mutableListOf<Pair<Pair<Long, Long?>, MutableSharedFlow<List<TaskSingle>>>>()
+
+        fun releaseHeldQueries() {
+            heldQueries.forEach { (range, flow) ->
+                flow.tryEmit(scheduledTasksProvider?.invoke(range.first, range.second) ?: scheduledTasksFlow.value)
+            }
+            heldQueries.clear()
+        }
+
         override fun getOverdueTasks(before: Long): Flow<List<TaskSingle>> {
             lastOverdueBefore = before
             val provider = overdueTasksProvider
@@ -364,6 +455,11 @@ class AgendaViewModelTest {
             getTasksCalls.add(Pair(from, to))
             lastGetTasksFrom = from
             lastGetTasksTo = to
+            if (holdQuery?.invoke(from, to) == true) {
+                val held = MutableSharedFlow<List<TaskSingle>>(replay = 1)
+                heldQueries.add(Pair(Pair(from, to), held))
+                return held
+            }
             val provider = scheduledTasksProvider
             return if (provider != null) {
                 MutableStateFlow(provider(from, to))
@@ -421,5 +517,7 @@ class AgendaViewModelTest {
             tagId: Long?,
             includeNoTimeTasks: Boolean
         ): Flow<List<TaskSingle>> = MutableStateFlow(emptyList())
+
+        override fun getOverdueTasks(before: Long): Flow<List<TaskSingle>> = MutableStateFlow(emptyList())
     }
 }

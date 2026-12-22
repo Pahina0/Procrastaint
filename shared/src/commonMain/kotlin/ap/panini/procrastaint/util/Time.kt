@@ -42,41 +42,35 @@ enum class Time {
         YEAR -> "YEARLY"
     }
 
+    /**
+     * Length of one unit in milliseconds when it is a fixed duration (seconds, minutes, hours), or null when
+     * it depends on the calendar (days and longer can shift with daylight saving and month lengths).
+     */
+    val fixedMillis: Long?
+        get() = when (this) {
+            SECOND -> MillisPerSecond
+            MINUTE -> MillisPerMinute
+            HOUR -> MillisPerHour
+            DAY, WEEK, MONTH, YEAR -> null
+        }
+
     @OptIn(ExperimentalTime::class)
-    fun incrementBy(curTime: Instant, amount: Int) = when (this) {
-        SECOND -> curTime.plus(
-            DateTimePeriod(seconds = amount),
-            TimeZone.currentSystemDefault()
-        )
+    fun incrementBy(curTime: Instant, amount: Int) =
+        incrementBy(curTime, amount, TimeZone.currentSystemDefault())
 
-        MINUTE -> curTime.plus(
-            DateTimePeriod(minutes = amount),
-            TimeZone.currentSystemDefault()
-        )
-
-        HOUR -> curTime.plus(
-            DateTimePeriod(hours = amount),
-            TimeZone.currentSystemDefault()
-        )
-
-        DAY -> curTime.plus(
-            DateTimePeriod(days = amount),
-            TimeZone.currentSystemDefault()
-        )
-
-        WEEK -> curTime.plus(
-            DateTimePeriod(days = 7 * amount),
-            TimeZone.currentSystemDefault()
-        )
-
-        MONTH -> curTime.plus(
-            DateTimePeriod(months = amount),
-            TimeZone.currentSystemDefault()
-        )
-
-        YEAR -> curTime.plus(
-            DateTimePeriod(years = amount),
-            TimeZone.currentSystemDefault()
-        )
+    @OptIn(ExperimentalTime::class)
+    fun incrementBy(curTime: Instant, amount: Int, timeZone: TimeZone) = when (this) {
+        SECOND -> curTime.plus(DateTimePeriod(seconds = amount), timeZone)
+        MINUTE -> curTime.plus(DateTimePeriod(minutes = amount), timeZone)
+        HOUR -> curTime.plus(DateTimePeriod(hours = amount), timeZone)
+        DAY -> curTime.plus(DateTimePeriod(days = amount), timeZone)
+        WEEK -> curTime.plus(DateTimePeriod(days = DaysPerWeek * amount), timeZone)
+        MONTH -> curTime.plus(DateTimePeriod(months = amount), timeZone)
+        YEAR -> curTime.plus(DateTimePeriod(years = amount), timeZone)
     }
 }
+
+private const val MillisPerSecond = 1_000L
+private const val MillisPerMinute = 60 * MillisPerSecond
+private const val MillisPerHour = 60 * MillisPerMinute
+private const val DaysPerWeek = 7
