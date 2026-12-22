@@ -13,12 +13,14 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.CheckCircleOutline
 import androidx.compose.material.icons.outlined.ExpandLess
 import androidx.compose.material.icons.outlined.ExpandMore
 import androidx.compose.material3.Badge
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -35,13 +37,16 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import ap.panini.procrastaint.data.entities.ExternalCalendarEvent
 import ap.panini.procrastaint.data.entities.TaskSingle
 import ap.panini.procrastaint.ui.agenda.getStartOfDay
 import ap.panini.procrastaint.ui.agenda.util.CalendarIntentUtils
 import ap.panini.procrastaint.ui.components.EmptyPage
+import ap.panini.procrastaint.ui.components.GroupedItemGap
 import ap.panini.procrastaint.ui.components.TaskView
+import ap.panini.procrastaint.ui.components.groupedItemShape
 import ap.panini.procrastaint.util.Date
 import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -66,6 +71,7 @@ private const val EmptyTextAlpha = 0.5f
 private val EmptyTextVerticalPadding = 12.dp
 private const val DefaultAgendaWindowWeeks = 8
 private const val DaysInWeek = 7
+private val GroupEdgePadding = 4.dp
 
 sealed interface AgendaDayItem {
     val sortKey: Long
@@ -84,6 +90,36 @@ sealed interface AgendaDayItem {
         override val itemKey: String get() = "task_${task.taskId}_${task.currentEventTime}"
     }
 }
+
+/** Position of a task within a consecutive run of tasks (a visual group). */
+data class RunPosition(val index: Int, val size: Int)
+
+/**
+ * For each item of a day, the task's position within its run of consecutive tasks, or null for
+ * events. Event dividers break a day's tasks into separate visual groups.
+ */
+internal fun taskRunPositions(items: List<AgendaDayItem>): List<RunPosition?> {
+    val result = MutableList<RunPosition?>(items.size) { null }
+    var runStart = 0
+    while (runStart < items.size) {
+        if (items[runStart] !is AgendaDayItem.Task) {
+            runStart++
+            continue
+        }
+        var runEnd = runStart
+        while (runEnd + 1 < items.size && items[runEnd + 1] is AgendaDayItem.Task) runEnd++
+        val size = runEnd - runStart + 1
+        for (i in runStart..runEnd) result[i] = RunPosition(i - runStart, size)
+        runStart = runEnd + 1
+    }
+    return result
+}
+
+/** Tight gaps inside a group, a little more breathing room at the group's edges. */
+private fun Modifier.groupedItemPadding(index: Int, size: Int): Modifier = padding(
+    top = if (index == 0) GroupEdgePadding else GroupedItemGap / 2,
+    bottom = if (index == size - 1) GroupEdgePadding else GroupedItemGap / 2
+)
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
@@ -246,6 +282,10 @@ fun AgendaFeed(
             }
         }
 
+        val itemFadeInSpec = MaterialTheme.motionScheme.defaultEffectsSpec<Float>()
+        val itemPlacementSpec = MaterialTheme.motionScheme.defaultSpatialSpec<IntOffset>()
+        val itemFadeOutSpec = MaterialTheme.motionScheme.fastEffectsSpec<Float>()
+
         LazyColumn(
             modifier = modifier.fillMaxSize(),
             state = listState,
@@ -262,15 +302,23 @@ fun AgendaFeed(
                 }
 
                 if (isOverdueExpanded) {
-                    items(
+                    itemsIndexed(
                         items = overdueTasks,
-                        key = { "overdue_${it.taskId}_${it.currentEventTime}" }
-                    ) { task ->
+                        key = { _, task -> "overdue_${task.taskId}_${task.currentEventTime}" }
+                    ) { index, task ->
                         TaskView(
                             task = task,
                             onCheck = onCheckTask,
                             onEdit = onEditTask,
-                            recentlyCompleted = recentlyCompleted
+                            recentlyCompleted = recentlyCompleted,
+                            shape = groupedItemShape(index, overdueTasks.size),
+                            modifier = Modifier
+                                .groupedItemPadding(index, overdueTasks.size)
+                                .animateItem(
+                                    fadeInSpec = itemFadeInSpec,
+                                    placementSpec = itemPlacementSpec,
+                                    fadeOutSpec = itemFadeOutSpec
+                                )
                         )
                     }
                 }
@@ -315,21 +363,35 @@ fun AgendaFeed(
                 )
 
                 if (dayItems.isNotEmpty()) {
-                    items(
+                    val runPositions = taskRunPositions(dayItems)
+                    itemsIndexed(
                         items = dayItems,
-                        key = { it.itemKey }
-                    ) { item ->
+                        key = { _, item -> item.itemKey }
+                    ) { index, item ->
+                        val animateModifier = Modifier.animateItem(
+                            fadeInSpec = itemFadeInSpec,
+                            placementSpec = itemPlacementSpec,
+                            fadeOutSpec = itemFadeOutSpec
+                        )
                         when (item) {
                             is AgendaDayItem.Event -> AgendaScheduleDivider(
                                 event = item.event,
-                                onEventClick = handleEventClick
+                                onEventClick = handleEventClick,
+                                modifier = animateModifier
                             )
-                            is AgendaDayItem.Task -> TaskView(
-                                task = item.task,
-                                onCheck = onCheckTask,
-                                onEdit = onEditTask,
-                                recentlyCompleted = recentlyCompleted
-                            )
+                            is AgendaDayItem.Task -> {
+                                val position = runPositions[index] ?: RunPosition(0, 1)
+                                TaskView(
+                                    task = item.task,
+                                    onCheck = onCheckTask,
+                                    onEdit = onEditTask,
+                                    recentlyCompleted = recentlyCompleted,
+                                    shape = groupedItemShape(position.index, position.size),
+                                    modifier = Modifier
+                                        .groupedItemPadding(position.index, position.size)
+                                        .then(animateModifier)
+                                )
+                            }
                         }
                     }
                     if (tasksForDate.isEmpty()) {
@@ -394,8 +456,7 @@ private fun AgendaOverdueHeader(
             ) {
                 Text(
                     text = "Overdue",
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.SemiBold,
+                    style = MaterialTheme.typography.titleMediumEmphasized,
                     color = MaterialTheme.colorScheme.error
                 )
 
@@ -420,6 +481,7 @@ private fun AgendaOverdueHeader(
             }
 
             TextButton(
+                shapes = ButtonDefaults.shapes(),
                 onClick = onMoveAllToToday,
                 contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp),
                 modifier = Modifier.height(30.dp)
@@ -492,8 +554,7 @@ private fun AgendaDateHeader(
         ) {
             Text(
                 text = formatAgendaHeaderDate(date),
-                style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.SemiBold,
+                style = MaterialTheme.typography.titleMediumEmphasized,
                 color = if (isToday) {
                     MaterialTheme.colorScheme.primary
                 } else {

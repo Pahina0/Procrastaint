@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.HorizontalDivider
@@ -117,9 +118,9 @@ private fun CalendarSyncRequester(
 
     OnBoardingItem(serviceName, "Sync tasks with $serviceName") {
         Button(
+            shapes = ButtonDefaults.shapes(),
             onClick = { auth.auth(context) },
-            enabled = !googleLoggedIn,
-            shape = MaterialTheme.shapes.small
+            enabled = !googleLoggedIn
         ) {
             Text(
                 if (!googleLoggedIn) "Connect" else "Connected"
@@ -151,6 +152,7 @@ private fun PermissionRequester(
         subText = permReason
     ) {
         Button(
+            shapes = ButtonDefaults.shapes(),
             onClick = {
                 if ((!permissionAlreadyRequested && !permState.status.shouldShowRationale) ||
                     permState.status.shouldShowRationale
@@ -160,8 +162,7 @@ private fun PermissionRequester(
                     context.startActivity(settingsIntent)
                 }
             },
-            enabled = !permState.status.isGranted,
-            shape = MaterialTheme.shapes.small
+            enabled = !permState.status.isGranted
         ) {
             if (permState.status.isGranted) {
                 Text("Granted")

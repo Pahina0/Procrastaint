@@ -2,11 +2,15 @@ package ap.panini.procrastaint.ui.agenda
 
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.LocalActivity
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
@@ -21,6 +25,8 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.IconButtonDefaults
+import androidx.compose.material3.IconToggleButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
@@ -33,8 +39,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import ap.panini.procrastaint.ui.MainActivityViewModel
@@ -54,6 +60,12 @@ import java.util.Locale
 private val SearchTextFieldCornerRadius = 16.dp
 private val SearchHorizontalPadding = 16.dp
 private val SearchVerticalPadding = 8.dp
+
+private fun tasksRemainingText(remaining: Int): String = when (remaining) {
+    0 -> "All caught up today"
+    1 -> "1 task remaining"
+    else -> "$remaining tasks remaining"
+}
 
 @Suppress("UnusedParameter")
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
@@ -95,13 +107,8 @@ fun AgendaScreen(
         scheduledRemaining + overdueRemaining
     }
 
-    val tasksRemainingText = remember(todayTasksRemaining) {
-        when (todayTasksRemaining) {
-            0 -> "All caught up today"
-            1 -> "1 task remaining"
-            else -> "$todayTasksRemaining tasks remaining"
-        }
-    }
+    val countSlideSpec = MaterialTheme.motionScheme.fastSpatialSpec<IntOffset>()
+    val countFadeSpec = MaterialTheme.motionScheme.fastEffectsSpec<Float>()
 
     LaunchedEffect(Unit) {
         viewModel.refresh()
@@ -129,24 +136,36 @@ fun AgendaScreen(
             Column(modifier = Modifier.fillMaxWidth()) {
                 TopAppBar(
                     title = {
-                        Column(
-                            modifier = Modifier
-                                .clickable(
-                                    interactionSource = null,
-                                    indication = null,
-                                    onClick = viewModel::scrollToToday
-                                )
-                        ) {
-                            Text(
-                                text = todayFormatted,
-                                style = MaterialTheme.typography.titleLarge,
-                                fontWeight = FontWeight.Bold,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
+                        Text(
+                            text = todayFormatted,
+                            style = MaterialTheme.typography.titleLargeEmphasized,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.clickable(
+                                interactionSource = null,
+                                indication = null,
+                                onClick = viewModel::scrollToToday
                             )
+                        )
+                    },
+                    subtitle = {
+                        // The count slides as it changes so checking a task off visibly ticks it.
+                        AnimatedContent(
+                            targetState = todayTasksRemaining,
+                            transitionSpec = {
+                                val direction = if (targetState < initialState) -1 else 1
+                                (
+                                    slideInVertically(countSlideSpec) { direction * it } +
+                                        fadeIn(countFadeSpec)
+                                    ) togetherWith (
+                                    slideOutVertically(countSlideSpec) { -direction * it } +
+                                        fadeOut(countFadeSpec)
+                                    )
+                            },
+                            label = "TasksRemaining"
+                        ) { remaining ->
                             Text(
-                                text = tasksRemainingText,
-                                style = MaterialTheme.typography.bodySmall,
+                                text = tasksRemainingText(remaining),
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis
@@ -154,13 +173,15 @@ fun AgendaScreen(
                         }
                     },
                     actions = {
-                        IconButton(
-                            onClick = {
-                                isSearchActive = !isSearchActive
-                                if (!isSearchActive) {
+                        IconToggleButton(
+                            checked = isSearchActive,
+                            onCheckedChange = { active ->
+                                isSearchActive = active
+                                if (!active) {
                                     viewModel.setSearchQuery("")
                                 }
-                            }
+                            },
+                            shapes = IconButtonDefaults.toggleableShapes()
                         ) {
                             Icon(
                                 imageVector = if (isSearchActive) {
@@ -175,7 +196,7 @@ fun AgendaScreen(
                                 }
                             )
                         }
-                        IconButton(onClick = onNavigateToSettings) {
+                        IconButton(onClick = onNavigateToSettings, shapes = IconButtonDefaults.shapes()) {
                             Icon(
                                 imageVector = Icons.Outlined.Settings,
                                 contentDescription = "Settings"
@@ -186,8 +207,10 @@ fun AgendaScreen(
 
                 AnimatedVisibility(
                     visible = isSearchActive,
-                    enter = fadeIn() + expandVertically(),
-                    exit = fadeOut() + shrinkVertically()
+                    enter = fadeIn(MaterialTheme.motionScheme.defaultEffectsSpec()) +
+                        expandVertically(MaterialTheme.motionScheme.defaultSpatialSpec()),
+                    exit = fadeOut(MaterialTheme.motionScheme.fastEffectsSpec()) +
+                        shrinkVertically(MaterialTheme.motionScheme.fastSpatialSpec())
                 ) {
                     OutlinedTextField(
                         value = state.searchQuery,
@@ -201,7 +224,10 @@ fun AgendaScreen(
                         },
                         trailingIcon = {
                             if (state.searchQuery.isNotEmpty()) {
-                                IconButton(onClick = { viewModel.setSearchQuery("") }) {
+                                IconButton(
+                                    onClick = { viewModel.setSearchQuery("") },
+                                    shapes = IconButtonDefaults.shapes()
+                                ) {
                                     Icon(
                                         imageVector = Icons.Outlined.Close,
                                         contentDescription = "Clear search"

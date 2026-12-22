@@ -1,7 +1,11 @@
 package ap.panini.procrastaint.ui.theme
 import android.os.Build
 import androidx.compose.foundation.isSystemInDarkTheme
-import androidx.compose.material3.MaterialTheme
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
+import androidx.compose.material3.MaterialExpressiveTheme
+import androidx.compose.material3.MotionScheme
+import androidx.compose.material3.Shapes
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.dynamicDarkColorScheme
 import androidx.compose.material3.dynamicLightColorScheme
@@ -12,6 +16,16 @@ import androidx.compose.ui.unit.dp
 
 const val StronglyDeemphasizedAlpha = 0.6f
 const val SlightlyDeemphasizedAlpha = 0.75f
+
+private val AppShapes = Shapes(
+    small = RoundedCornerShape(8.dp),
+    medium = RoundedCornerShape(12.dp),
+    large = RoundedCornerShape(16.dp),
+    largeIncreased = RoundedCornerShape(20.dp),
+    extraLarge = RoundedCornerShape(28.dp),
+    extraLargeIncreased = RoundedCornerShape(32.dp),
+    extraExtraLarge = RoundedCornerShape(48.dp),
+)
 
 private val lightScheme = lightColorScheme(
     primary = primaryLight,
@@ -89,6 +103,7 @@ private val darkScheme = darkColorScheme(
     surfaceContainerHighest = surfaceContainerHighestDark,
 )
 
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun ProcrastaintTheme(
     darkTheme: Boolean = isSystemInDarkTheme(),
@@ -116,15 +131,11 @@ fun ProcrastaintTheme(
     //  }
     // }
 
-    MaterialTheme(
+    MaterialExpressiveTheme(
         colorScheme = colorScheme,
+        motionScheme = MotionScheme.expressive(),
         typography = AppTypography,
-        shapes = androidx.compose.material3.Shapes(
-            small = androidx.compose.foundation.shape.RoundedCornerShape(8.dp),
-            medium = androidx.compose.foundation.shape.RoundedCornerShape(12.dp),
-            large = androidx.compose.foundation.shape.RoundedCornerShape(16.dp),
-            extraLarge = androidx.compose.foundation.shape.RoundedCornerShape(28.dp),
-        ),
+        shapes = AppShapes,
         content = content
     )
 }

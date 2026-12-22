@@ -1,5 +1,10 @@
 package ap.panini.procrastaint.ui.settings.parser.components
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -101,7 +106,13 @@ private fun ComparisonDiffRow(
                 color = MaterialTheme.colorScheme.primary,
                 fontWeight = FontWeight.SemiBold
             )
-            if (item.hasChanged) {
+            AnimatedVisibility(
+                visible = item.hasChanged,
+                enter = scaleIn(MaterialTheme.motionScheme.fastSpatialSpec()) +
+                    fadeIn(MaterialTheme.motionScheme.fastEffectsSpec()),
+                exit = scaleOut(MaterialTheme.motionScheme.fastSpatialSpec()) +
+                    fadeOut(MaterialTheme.motionScheme.fastEffectsSpec())
+            ) {
                 Surface(
                     shape = RoundedCornerShape(BadgeCornerRadius),
                     color = MaterialTheme.colorScheme.primary

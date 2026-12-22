@@ -1,11 +1,15 @@
 package ap.panini.procrastaint.ui.settings.parser
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
@@ -14,23 +18,30 @@ import androidx.compose.material.icons.outlined.LightMode
 import androidx.compose.material.icons.outlined.RestartAlt
 import androidx.compose.material.icons.outlined.WbSunny
 import androidx.compose.material.icons.outlined.WbTwilight
+import androidx.compose.material3.ButtonGroupDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.SegmentedButton
-import androidx.compose.material3.SegmentedButtonDefaults
-import androidx.compose.material3.SingleChoiceSegmentedButtonRow
+import androidx.compose.material3.MediumFlexibleTopAppBar
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.ToggleButton
+import androidx.compose.material3.TopAppBarDefaults
+import androidx.compose.material3.rememberTopAppBarState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import ap.panini.procrastaint.data.models.DateFormatMode
@@ -44,13 +55,16 @@ import ap.panini.procrastaint.ui.settings.parser.components.formatHour
 import org.koin.androidx.compose.koinViewModel
 
 private val HorizontalSectionPadding = 16.dp
-private val SectionDividerPadding = 12.dp
+private val FormatsTilePadding = 16.dp
+private val ChoiceHorizontalPadding = 8.dp
+private val HourPillHorizontalPadding = 12.dp
+private val HourPillVerticalPadding = 6.dp
 private val ScreenBottomPadding = 24.dp
 private val FormatsSpacing = 16.dp
 private val ControlItemSpacing = 6.dp
 private val CardVerticalPadding = 8.dp
 
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun ParserSettingsScreen(
     onNavigateBack: () -> Unit,
@@ -115,13 +129,19 @@ fun ParserSettingsScreen(
         }
     }
 
+    val scrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior(rememberTopAppBarState())
+
     ScreenScaffold(
-        modifier = modifier.fillMaxSize(),
+        modifier = modifier
+            .fillMaxSize()
+            .nestedScroll(scrollBehavior.nestedScrollConnection),
         topBar = {
-            TopAppBar(
+            MediumFlexibleTopAppBar(
+                scrollBehavior = scrollBehavior,
                 title = { Text("Date & Time") },
+                subtitle = { Text("How dates and times are read and shown") },
                 navigationIcon = {
-                    IconButton(onClick = onNavigateBack) {
+                    IconButton(onClick = onNavigateBack, shapes = IconButtonDefaults.shapes()) {
                         Icon(
                             imageVector = Icons.AutoMirrored.Filled.ArrowBack,
                             contentDescription = "Back"
@@ -129,7 +149,7 @@ fun ParserSettingsScreen(
                     }
                 },
                 actions = {
-                    IconButton(onClick = viewModel::resetToDefaults) {
+                    IconButton(onClick = viewModel::resetToDefaults, shapes = IconButtonDefaults.shapes()) {
                         Icon(
                             imageVector = Icons.Outlined.RestartAlt,
                             contentDescription = "Reset to defaults"
@@ -150,69 +170,52 @@ fun ParserSettingsScreen(
                 SettingsItem(
                     icon = Icons.Outlined.WbSunny,
                     text = "Morning",
-                    subtext = formatHour(state.morningHour, state.use24),
-                    onClick = { activeHourPicker = "morning" }
+                    onClick = { activeHourPicker = "morning" },
+                    trailingItem = { HourPill(formatHour(state.morningHour, state.use24)) }
                 )
                 SettingsItem(
                     icon = Icons.Outlined.LightMode,
                     text = "Afternoon",
-                    subtext = formatHour(state.afternoonHour, state.use24),
-                    onClick = { activeHourPicker = "afternoon" }
+                    onClick = { activeHourPicker = "afternoon" },
+                    trailingItem = { HourPill(formatHour(state.afternoonHour, state.use24)) }
                 )
                 SettingsItem(
                     icon = Icons.Outlined.WbTwilight,
                     text = "Evening",
-                    subtext = formatHour(state.eveningHour, state.use24),
-                    onClick = { activeHourPicker = "evening" }
+                    onClick = { activeHourPicker = "evening" },
+                    trailingItem = { HourPill(formatHour(state.eveningHour, state.use24)) }
                 )
                 SettingsItem(
                     icon = Icons.Outlined.Bedtime,
                     text = "Night",
-                    subtext = formatHour(state.nightHour, state.use24),
-                    onClick = { activeHourPicker = "night" }
+                    onClick = { activeHourPicker = "night" },
+                    trailingItem = { HourPill(formatHour(state.nightHour, state.use24)) }
                 )
             }
-
-            HorizontalDivider(
-                modifier = Modifier.padding(
-                    horizontal = HorizontalSectionPadding,
-                    vertical = SectionDividerPadding
-                )
-            )
 
             Section("Date & Time Formats") {
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = HorizontalSectionPadding, vertical = CardVerticalPadding),
+                        .background(MaterialTheme.colorScheme.surfaceContainer)
+                        .padding(horizontal = HorizontalSectionPadding, vertical = FormatsTilePadding),
                     verticalArrangement = Arrangement.spacedBy(FormatsSpacing)
                 ) {
                     Column(verticalArrangement = Arrangement.spacedBy(ControlItemSpacing)) {
                         Text(
                             text = "Time Format",
-                            style = MaterialTheme.typography.titleSmall,
-                            fontWeight = FontWeight.Medium
+                            style = MaterialTheme.typography.titleSmallEmphasized
                         )
                         val timeFormatOptions = listOf(
                             TimeFormatMode.SYSTEM to "System",
                             TimeFormatMode.H12 to "12-Hour",
                             TimeFormatMode.H24 to "24-Hour"
                         )
-                        SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
-                            timeFormatOptions.forEachIndexed { index, (mode, label) ->
-                                SegmentedButton(
-                                    shape = SegmentedButtonDefaults.itemShape(
-                                        index = index,
-                                        count = timeFormatOptions.size
-                                    ),
-                                    onClick = { viewModel.setTimeFormatMode(mode) },
-                                    selected = state.timeFormatMode == mode,
-                                    label = {
-                                        Text(label, style = MaterialTheme.typography.labelMedium)
-                                    }
-                                )
-                            }
-                        }
+                        ConnectedChoiceRow(
+                            options = timeFormatOptions,
+                            selected = state.timeFormatMode,
+                            onSelect = viewModel::setTimeFormatMode
+                        )
                         val timeSubtext = when (state.timeFormatMode) {
                             TimeFormatMode.SYSTEM -> if (state.is24HourResolved) {
                                 "Currently: 24-Hour (from device)"
@@ -232,29 +235,18 @@ fun ParserSettingsScreen(
                     Column(verticalArrangement = Arrangement.spacedBy(ControlItemSpacing)) {
                         Text(
                             text = "Date Format",
-                            style = MaterialTheme.typography.titleSmall,
-                            fontWeight = FontWeight.Medium
+                            style = MaterialTheme.typography.titleSmallEmphasized
                         )
                         val dateFormatOptions = listOf(
                             DateFormatMode.SYSTEM to "System",
                             DateFormatMode.MDY to "MM/DD/YYYY",
                             DateFormatMode.DMY to "DD/MM/YYYY"
                         )
-                        SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
-                            dateFormatOptions.forEachIndexed { index, (mode, label) ->
-                                SegmentedButton(
-                                    shape = SegmentedButtonDefaults.itemShape(
-                                        index = index,
-                                        count = dateFormatOptions.size
-                                    ),
-                                    onClick = { viewModel.setDateFormatMode(mode) },
-                                    selected = state.dateFormatMode == mode,
-                                    label = {
-                                        Text(label, style = MaterialTheme.typography.labelMedium)
-                                    }
-                                )
-                            }
-                        }
+                        ConnectedChoiceRow(
+                            options = dateFormatOptions,
+                            selected = state.dateFormatMode,
+                            onSelect = viewModel::setDateFormatMode
+                        )
                         val dateSubtext = when (state.dateFormatMode) {
                             DateFormatMode.SYSTEM -> if (state.isEuropeanDateResolved) {
                                 "Currently: DD/MM/YYYY (from device)"
@@ -273,14 +265,7 @@ fun ParserSettingsScreen(
                 }
             }
 
-            HorizontalDivider(
-                modifier = Modifier.padding(
-                    horizontal = HorizontalSectionPadding,
-                    vertical = SectionDividerPadding
-                )
-            )
-
-            Section("Changes Comparison") {
+            Section("Changes Comparison", grouped = false) {
                 ComparisonDiffCard(
                     diffs = state.comparisonDiffs,
                     modifier = Modifier.padding(
@@ -290,5 +275,66 @@ fun ParserSettingsScreen(
                 )
             }
         }
+    }
+}
+
+/**
+ * Single-choice connected button group (the Material 3 Expressive successor to segmented
+ * buttons): outer corners round, inner corners tight, and the selected option morphs to a pill.
+ */
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+private fun <T> ConnectedChoiceRow(
+    options: List<Pair<T, String>>,
+    selected: T,
+    onSelect: (T) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    Row(
+        modifier = modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(ButtonGroupDefaults.ConnectedSpaceBetween)
+    ) {
+        options.forEachIndexed { index, (value, label) ->
+            ToggleButton(
+                checked = selected == value,
+                onCheckedChange = { onSelect(value) },
+                shapes = when (index) {
+                    0 -> ButtonGroupDefaults.connectedLeadingButtonShapes()
+                    options.lastIndex -> ButtonGroupDefaults.connectedTrailingButtonShapes()
+                    else -> ButtonGroupDefaults.connectedMiddleButtonShapes()
+                },
+                contentPadding = PaddingValues(horizontal = ChoiceHorizontalPadding),
+                modifier = Modifier
+                    .weight(1f)
+                    .semantics { role = Role.RadioButton }
+            ) {
+                Text(
+                    text = label,
+                    style = MaterialTheme.typography.labelMedium,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+        }
+    }
+}
+
+/** The configured hour shown as a tonal pill in the row's trailing slot. */
+@Composable
+private fun HourPill(text: String, modifier: Modifier = Modifier) {
+    Surface(
+        modifier = modifier,
+        shape = CircleShape,
+        color = MaterialTheme.colorScheme.secondaryContainer,
+        contentColor = MaterialTheme.colorScheme.onSecondaryContainer
+    ) {
+        Text(
+            text = text,
+            style = MaterialTheme.typography.labelLarge,
+            modifier = Modifier.padding(
+                horizontal = HourPillHorizontalPadding,
+                vertical = HourPillVerticalPadding
+            )
+        )
     }
 }
