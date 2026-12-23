@@ -16,6 +16,7 @@ import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.outlined.Bedtime
 import androidx.compose.material.icons.outlined.LightMode
 import androidx.compose.material.icons.outlined.RestartAlt
+import androidx.compose.material.icons.outlined.Update
 import androidx.compose.material.icons.outlined.WbSunny
 import androidx.compose.material.icons.outlined.WbTwilight
 import androidx.compose.material3.ButtonGroupDefaults
@@ -49,6 +50,7 @@ import ap.panini.procrastaint.data.models.TimeFormatMode
 import ap.panini.procrastaint.ui.components.ScreenScaffold
 import ap.panini.procrastaint.ui.settings.components.Section
 import ap.panini.procrastaint.ui.settings.components.SettingsItem
+import ap.panini.procrastaint.ui.settings.components.SettingsSwitch
 import ap.panini.procrastaint.ui.settings.parser.components.ComparisonDiffCard
 import ap.panini.procrastaint.ui.settings.parser.components.HourPickerDialog
 import ap.panini.procrastaint.ui.settings.parser.components.formatHour
@@ -263,6 +265,24 @@ fun ParserSettingsScreen(
                         )
                     }
                 }
+            }
+
+            Section("Passed Dates") {
+                SettingsItem(
+                    icon = Icons.Outlined.Update,
+                    text = "Prefer future dates",
+                    subtext = if (state.preferFuture) {
+                        "Dates and times that have passed move to their next occurrence"
+                    } else {
+                        "Dates and times that have passed stay in the past"
+                    },
+                    trailingItem = {
+                        SettingsSwitch(
+                            checked = state.preferFuture,
+                            onCheckedChange = viewModel::setPreferFuture
+                        )
+                    }
+                )
             }
 
             Section("Changes Comparison", grouped = false) {

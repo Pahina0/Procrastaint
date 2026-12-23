@@ -9,6 +9,7 @@ import ap.panini.procrastaint.data.models.DateFormatMode
 import ap.panini.procrastaint.data.models.ResolvedDateTimeFormat
 import ap.panini.procrastaint.data.models.TimeFormatMode
 import ap.panini.procrastaint.data.repositories.PreferenceRepository
+import ap.panini.procrastaint.util.withTimeZone
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -19,6 +20,7 @@ import kotlinx.datetime.Month
 import kotlinx.datetime.TimeZoneContext
 import kotlin.time.Clock
 import kotlin.time.ExperimentalTime
+import kotlin.time.Instant
 
 private const val NoonHour = 12
 private const val PadLength = 2
@@ -37,7 +39,8 @@ private data class PresetPhrase(val label: String, val input: String)
 private val PresetPhrases = listOf(
     PresetPhrase("Morning Keyword", "Gym tomorrow morning"),
     PresetPhrase("Date & Ambiguous Hour", "Doctor 04/05 at 8"),
-    PresetPhrase("24-Hour & Recurrence", "Meeting every Tuesday at 17:00")
+    PresetPhrase("24-Hour & Recurrence", "Meeting every Tuesday at 17:00"),
+    PresetPhrase("Passed Date", "Rent on the 1st at 9am")
 )
 
 private data class CombinedSettings(
@@ -81,6 +84,7 @@ class ParserSettingsViewModel(
                         dateFormatMode = settings.dateFormatMode,
                         is24HourResolved = settings.resolvedFormat.use24Hour,
                         isEuropeanDateResolved = settings.resolvedFormat.useEuropeanDate,
+                        preferFuture = settings.config.preferFuture,
                         comparisonDiffs = diffs
                     )
                 }
@@ -136,6 +140,12 @@ class ParserSettingsViewModel(
         }
     }
 
+    fun setPreferFuture(enabled: Boolean) {
+        viewModelScope.launch {
+            preferenceRepository.setPreferFuture(enabled)
+        }
+    }
+
     fun resetToDefaults() {
         viewModelScope.launch {
             preferenceRepository.resetKwhenConfigToDefaults()
@@ -147,14 +157,14 @@ class ParserSettingsViewModel(
         baselineConfig: ENConfig,
         currentConfig: ENConfig
     ): List<ComparisonDiffItem> {
-        val now = Clock.System.now().toEpochMilliseconds()
+        val now = Clock.System.now()
         val tz = TimeZoneContext.System.currentTimeZone()
-        val baselineParser = TimeParser(baselineConfig.copy(relativeTo = now, timeZone = tz))
-        val currentParser = TimeParser(currentConfig.copy(relativeTo = now, timeZone = tz))
+        val baselineParser = TimeParser(baselineConfig.withTimeZone(tz))
+        val currentParser = TimeParser(currentConfig.withTimeZone(tz))
 
         return PresetPhrases.map { preset ->
-            val prev = formatPhrase(preset.input, baselineParser, baselineConfig)
-            val curr = formatPhrase(preset.input, currentParser, currentConfig)
+            val prev = formatPhrase(preset.input, baselineParser, baselineConfig, now)
+            val curr = formatPhrase(preset.input, currentParser, currentConfig, now)
             ComparisonDiffItem(
                 label = preset.label,
                 input = preset.input,
@@ -165,17 +175,19 @@ class ParserSettingsViewModel(
         }
     }
 
+    @OptIn(ExperimentalTime::class)
     private fun formatPhrase(
         input: String,
         timeParser: TimeParser,
-        config: ENConfig
+        config: ENConfig,
+        now: Instant
     ): String {
-        val results = timeParser.parse(input)
+        val results = timeParser.parse(input, now = now)
         val first = results.firstOrNull() ?: return "No date detected"
-        val dt = first.startTime.firstOrNull() ?: return first.text
+        val dt = first.start
 
         val timeStr = formatTime(dt.hour, dt.minute, config.use24)
-        val isRecurring = first.repeatTag != null || input.contains("every", ignoreCase = true)
+        val isRecurring = first.recurrence != null || input.contains("every", ignoreCase = true)
         val isTomorrow = input.contains("tomorrow", ignoreCase = true)
         val monthName = getShortMonthName(dt.month)
 
@@ -232,6 +244,7 @@ class ParserSettingsViewModel(
         val dateFormatMode: DateFormatMode = DateFormatMode.SYSTEM,
         val is24HourResolved: Boolean = false,
         val isEuropeanDateResolved: Boolean = false,
+        val preferFuture: Boolean = true,
         val comparisonDiffs: List<ComparisonDiffItem> = emptyList()
     )
 }

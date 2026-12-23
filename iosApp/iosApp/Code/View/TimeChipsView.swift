@@ -19,7 +19,7 @@ public struct TimeChipsView: View {
                             .background(RoundedRectangle(cornerRadius: 10).fill(Color.blue.opacity(0.2)))
                     }
                     
-                    if let endTime = parsedTime.endTime {
+                    ForEach(Array(parsedTime.endTimes), id: \.self) { endTime in
                         Text(Date(timeIntervalSince1970: TimeInterval(endTime.int64Value / 1000)).formatted())
                             .padding(8)
                             .background(RoundedRectangle(cornerRadius: 10).fill(Color.green.opacity(0.2)))

@@ -34,34 +34,27 @@ data class Parsed(
     ): Task? {
         val time = times.getOrNull(timeIndex)
 
-        val endTime = time?.endTime
-        val startTimes = time?.startTimes ?: emptyList()
+        val occurrences = time?.occurrences ?: emptyList()
         val repeatTag = time?.repeatTag
         val repeatOften = time?.repeatOften
         val extractedTimePhrase = time?.text ?: ""
 
-        if (endTime != null) {
-            if (startTimes.isEmpty() ||
-                (startTimes.firstOrNull() ?: 0) > endTime
-            ) {
-                return null
-            }
-        }
+        if (occurrences.any { it.end != null && it.start > it.end }) return null
 
-        val meta = if (startTimes.isEmpty()) {
+        val meta = if (occurrences.isEmpty()) {
             listOf(
                 TaskMeta(
                     startTime = null,
-                    endTime = endTime,
+                    endTime = null,
                     repeatTag = repeatTag,
                     repeatOften = repeatOften.let { rep -> if (rep == 0) null else repeatOften },
                 )
             )
         } else {
-            startTimes.map {
+            occurrences.map {
                 TaskMeta(
-                    startTime = it,
-                    endTime = endTime,
+                    startTime = it.start,
+                    endTime = it.end,
                     repeatTag = repeatTag,
                     repeatOften = repeatOften.let { rep -> if (rep == 0) null else repeatOften }
                 )
@@ -91,6 +84,14 @@ data class Parsed(
             val safeEnd = range.last.coerceIn(0, result.length - 1)
             if (safeStart <= safeEnd) {
                 result = result.removeRange(safeStart..safeEnd)
+
+                // the words on either side each had their own space, so only keep one
+                if (safeStart in 1..result.lastIndex &&
+                    result[safeStart - 1].isWhitespace() &&
+                    result[safeStart].isWhitespace()
+                ) {
+                    result = result.removeRange(safeStart..safeStart)
+                }
             }
         }
 
@@ -103,13 +104,25 @@ data class ParsedTag(
     val tag: TaskTag,
 )
 
+/**
+ * One start of a [ParsedTime] with its own end.
+ *
+ * @property end when it ends, or when it stops repeating if the [ParsedTime] repeats
+ */
+data class ParsedOccurrence(
+    val start: Long,
+    val end: Long?,
+)
+
 data class ParsedTime(
     val text: String,
     val extractedRange: IntRange,
-    val startTimes: Set<Long>,
-    val endTime: Long?,
+    val occurrences: List<ParsedOccurrence>,
     val tagsTimeStart: Set<Time>,
     val tagsTimeEnd: Set<Time>,
     val repeatTag: Time?,
     val repeatOften: Int,
-)
+) {
+    val startTimes: Set<Long> get() = occurrences.map { it.start }.toSet()
+    val endTimes: Set<Long> get() = occurrences.mapNotNull { it.end }.toSet()
+}

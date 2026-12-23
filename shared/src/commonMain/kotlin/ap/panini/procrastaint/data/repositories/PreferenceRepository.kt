@@ -49,6 +49,7 @@ open class PreferenceRepository(
         const val KWHEN_NIGHT_HOUR = "kwhen_night_hour"
         const val KWHEN_USE_24 = "kwhen_use_24"
         const val KWHEN_USE_EUROPEAN_DATE = "kwhen_use_european_date"
+        const val KWHEN_PREFER_FUTURE = "kwhen_prefer_future"
 
         val stringPreference = mapOf(
             GOOGLE_REFRESH_TOKEN to "",
@@ -74,6 +75,7 @@ open class PreferenceRepository(
             SHOW_GOOGLE_CALENDAR to true,
             KWHEN_USE_24 to false,
             KWHEN_USE_EUROPEAN_DATE to false,
+            KWHEN_PREFER_FUTURE to true,
             GOOGLE_EVENTS_REUPLOADED to false,
         )
     }
@@ -209,7 +211,6 @@ open class PreferenceRepository(
         )
     }
 
-    // relativeTo is fixed at 0 so equal settings compare equal; Parser sets the real time when parsing
     fun getKwhenConfig(): Flow<ENConfig> = observe { preferences ->
         ENConfig(
             morning = preferences[intPreferencesKey(KWHEN_MORNING_HOUR)]
@@ -222,7 +223,8 @@ open class PreferenceRepository(
                 ?: intPreference[KWHEN_NIGHT_HOUR]!!,
             use24 = resolveTimeFormat(preferences),
             useEuropeanDate = resolveDateFormat(preferences),
-            relativeTo = 0L
+            preferFuture = preferences[booleanPreferencesKey(KWHEN_PREFER_FUTURE)]
+                ?: boolPreference[KWHEN_PREFER_FUTURE]!!
         )
     }
 
@@ -298,6 +300,13 @@ open class PreferenceRepository(
         }
     }
 
+    /** Whether a date or time that has already passed is read as its next occurrence. */
+    suspend fun setPreferFuture(preferFuture: Boolean) {
+        dataStore.edit { settings ->
+            settings[booleanPreferencesKey(KWHEN_PREFER_FUTURE)] = preferFuture
+        }
+    }
+
     suspend fun resetKwhenConfigToDefaults() {
         dataStore.edit { preferences ->
             preferences[intPreferencesKey(KWHEN_MORNING_HOUR)] = intPreference[KWHEN_MORNING_HOUR]!!
@@ -306,6 +315,7 @@ open class PreferenceRepository(
             preferences[intPreferencesKey(KWHEN_NIGHT_HOUR)] = intPreference[KWHEN_NIGHT_HOUR]!!
             preferences[booleanPreferencesKey(KWHEN_USE_24)] = boolPreference[KWHEN_USE_24]!!
             preferences[booleanPreferencesKey(KWHEN_USE_EUROPEAN_DATE)] = boolPreference[KWHEN_USE_EUROPEAN_DATE]!!
+            preferences[booleanPreferencesKey(KWHEN_PREFER_FUTURE)] = boolPreference[KWHEN_PREFER_FUTURE]!!
             preferences[stringPreferencesKey(TIME_FORMAT_MODE)] = stringPreference[TIME_FORMAT_MODE]!!
             preferences[stringPreferencesKey(DATE_FORMAT_MODE)] = stringPreference[DATE_FORMAT_MODE]!!
         }
