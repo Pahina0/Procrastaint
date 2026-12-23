@@ -67,13 +67,13 @@ fun TimeChips(
             }
         }
 
-        currentAutoParsed?.endTime?.let {
-            key("end") {
+        currentAutoParsed?.endTimes?.forEachIndexed { index, time ->
+            key("end", index) {
                 PopIn {
                     ParsedChip(
                         icon = Icons.Outlined.Event,
                         iconTint = MaterialTheme.colorScheme.tertiary,
-                        text = it.formatMilliseconds(currentAutoParsed.tagsTimeEnd),
+                        text = time.formatMilliseconds(currentAutoParsed.tagsTimeEnd),
                         containerColor = MaterialTheme.colorScheme.tertiaryContainer.copy(
                             alpha = EndContainerAlpha
                         ),

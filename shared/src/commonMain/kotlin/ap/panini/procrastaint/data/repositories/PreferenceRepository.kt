@@ -209,7 +209,6 @@ open class PreferenceRepository(
         )
     }
 
-    // relativeTo is fixed at 0 so equal settings compare equal; Parser sets the real time when parsing
     fun getKwhenConfig(): Flow<ENConfig> = observe { preferences ->
         ENConfig(
             morning = preferences[intPreferencesKey(KWHEN_MORNING_HOUR)]
@@ -221,8 +220,7 @@ open class PreferenceRepository(
             night = preferences[intPreferencesKey(KWHEN_NIGHT_HOUR)]
                 ?: intPreference[KWHEN_NIGHT_HOUR]!!,
             use24 = resolveTimeFormat(preferences),
-            useEuropeanDate = resolveDateFormat(preferences),
-            relativeTo = 0L
+            useEuropeanDate = resolveDateFormat(preferences)
         )
     }
 

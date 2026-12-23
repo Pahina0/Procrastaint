@@ -67,47 +67,26 @@ Procrastaint/
 Parsing behavior in KWhen is driven by `ap.panini.kwhen.configs.ENConfig`. The configuration parameters define how ambiguous keywords and dates resolve:
 
 ```kotlin
-package ap.panini.kwhen.configs
-
-import ap.panini.kwhen.common.Controller
-import ap.panini.kwhen.en.ENController
-import kotlin.time.Clock
-import kotlinx.datetime.TimeZone
-import kotlin.time.ExperimentalTime
-
-data class ENConfig @OptIn(ExperimentalTime::class) constructor(
-    val evening: Int = 18,            // Default: 18 (6:00 PM) - hour for "evening"
+class ENConfig(
     val morning: Int = 9,             // Default: 9  (9:00 AM) - hour for "morning"
     val afternoon: Int = 15,          // Default: 15 (3:00 PM) - hour for "afternoon"
+    val evening: Int = 18,            // Default: 18 (6:00 PM) - hour for "evening"
     val night: Int = 20,              // Default: 20 (8:00 PM) - hour for "night"
-    val use24: Boolean = false,       // Default: false - parse/format 24-hour times
+    val use24: Boolean = false,       // Default: false - read bare hours as 24-hour times
     val useEuropeanDate: Boolean = false, // Default: false - DD/MM/YYYY vs MM/DD/YYYY
-    override val timeZone: TimeZone = TimeZone.currentSystemDefault(),
-    override val relativeTo: Long = Clock.System.now().toEpochMilliseconds(),
-) : Config() {
-    override fun instance(): Controller = ENController(this)
-}
+    timeZone: TimeZone = TimeZoneContext.System.currentTimeZone(),
+) : Config(timeZone)
 ```
+
+It is not a data class, so there is no `copy()`; use `ENConfig.withTimeZone()` from `Parser.kt`. Always pass the hours by name. The moment that relative words resolve against is not part of the config: pass it as `TimeParser.parse(input, now)`.
 
 ### Current Parser Implementation in Procrastaint
-In [`shared/src/commonMain/kotlin/ap/panini/procrastaint/util/Parser.kt`](file:///Users/pahina/Documents/Procrastaint/shared/src/commonMain/kotlin/ap/panini/procrastaint/util/Parser.kt):
-```kotlin
-class Parser(private val db: TaskRepository) {
-    private var textParser = TimeParser() // Uses default uncustomized ENConfig()
+[`Parser.kt`](file:///Users/pahina/Documents/Procrastaint/shared/src/commonMain/kotlin/ap/panini/procrastaint/util/Parser.kt) collects the user's `ENConfig` from `PreferenceRepository.getKwhenConfig()` and maps each KWhen result to a `ParsedTime`:
 
-    private fun reset() {
-        textParser = TimeParser()
-    }
-
-    fun parse(input: String): Parsed {
-        reset()
-        // Extracts tags (#tag) and calls textParser.parse(input)
-        ...
-    }
-}
-```
-
-Currently, `Parser` only receives `TaskRepository` and instantiates `TimeParser` with hardcoded defaults. Users cannot adjust what hour "morning" or "evening" defaults to, nor can they switch to European date notation (`DD/MM/YYYY`) or 24-hour time.
+* It keeps one `TimeParser` and rebuilds it only when the config or system time zone changes, because KWhen compiles its patterns once per config and `parse` runs on every keystroke.
+* Each `ParsedTime.occurrences` entry has its own start and end, and `Parsed.toTask()` saves one `TaskMeta` per entry.
+* The end of a repeating task means "stop repeating after this". When a task repeats daily or less often and the end is only a clock time (`"every tuesday from 9am to 5pm"`), the end is dropped so the task keeps repeating.
+* KWhen ranges don't include surrounding whitespace; `Parsed.textExtracted()` removes the extra space left in the title.
 
 ---
 

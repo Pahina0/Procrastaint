@@ -32,6 +32,9 @@ fun rememberParsedText(
     val tertiaryColor = MaterialTheme.colorScheme.tertiary
 
     return remember(text, parsed, selectedTime, show) {
+        // the same title that would be saved
+        if (!show && parsed != null) return@remember AnnotatedString(parsed.textExtracted(selectedTime))
+
         val extracted = mutableListOf<Extracted>()
 
         parsed?.let {
@@ -60,20 +63,18 @@ fun rememberParsedText(
                         append(text.substring(currentIndex, range.first))
                     }
 
-                    if (show) {
-                        withStyle(
-                            style = SpanStyle(
-                                color = when (item) {
-                                    is Extracted.Tag -> item.tag.toRgbOrNull()?.let {
-                                        Color(it.first, it.second, it.third)
-                                    } ?: tertiaryColor
+                    withStyle(
+                        style = SpanStyle(
+                            color = when (item) {
+                                is Extracted.Tag -> item.tag.toRgbOrNull()?.let {
+                                    Color(it.first, it.second, it.third)
+                                } ?: tertiaryColor
 
-                                    else -> primaryColor
-                                }
-                            )
-                        ) {
-                            append(text.substring(range))
-                        }
+                                else -> primaryColor
+                            }
+                        )
+                    ) {
+                        append(text.substring(range))
                     }
 
                     currentIndex = range.last + 1
