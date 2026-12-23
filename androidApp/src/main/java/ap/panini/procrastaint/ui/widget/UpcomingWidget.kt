@@ -12,9 +12,11 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.glance.ColorFilter
 import androidx.glance.GlanceId
 import androidx.glance.GlanceModifier
 import androidx.glance.GlanceTheme
+import androidx.glance.Image
 import androidx.glance.ImageProvider
 import androidx.glance.LocalSize
 import androidx.glance.action.ActionParameters
@@ -28,7 +30,6 @@ import androidx.glance.appwidget.PreviewSizeMode
 import androidx.glance.appwidget.SizeMode
 import androidx.glance.appwidget.action.actionRunCallback
 import androidx.glance.appwidget.appWidgetBackground
-import androidx.glance.appwidget.components.CircleIconButton
 import androidx.glance.appwidget.cornerRadius
 import androidx.glance.appwidget.lazy.LazyColumn
 import androidx.glance.appwidget.lazy.items
@@ -43,6 +44,7 @@ import androidx.glance.layout.fillMaxSize
 import androidx.glance.layout.fillMaxWidth
 import androidx.glance.layout.height
 import androidx.glance.layout.padding
+import androidx.glance.layout.size
 import androidx.glance.text.FontWeight
 import androidx.glance.text.Text
 import androidx.glance.text.TextDecoration
@@ -59,8 +61,6 @@ import kotlinx.coroutines.launch
 import kotlinx.serialization.json.Json
 import org.koin.core.component.KoinComponent
 import org.koin.core.component.inject
-import java.text.SimpleDateFormat
-import java.util.Locale
 
 val taskSingleKey = ActionParameters.Key<String>("taskSingle")
 val taskIdKey = ActionParameters.Key<Long>("taskId")
@@ -74,6 +74,7 @@ private val WidgetCornerRadius = 20.dp
 private val RowCornerRadius = 12.dp
 private val BadgeCornerRadius = 8.dp
 private val WidgetPadding = 12.dp
+private val AddButtonHeight = 40.dp
 
 class UpcomingWidget(private val viewModel: UpcomingWidgetViewModel) : GlanceAppWidget() {
 
@@ -116,10 +117,9 @@ class UpcomingWidget(private val viewModel: UpcomingWidgetViewModel) : GlanceApp
                 .background(GlanceTheme.colors.widgetBackground)
                 .padding(WidgetPadding)
         ) {
-            Header(state, compact)
-            Spacer(GlanceModifier.height(8.dp))
-
             if (state.isEmpty) {
+                AddTaskButton()
+                Spacer(GlanceModifier.height(8.dp))
                 EmptyState()
             } else {
                 TaskList(state, compact)
@@ -128,43 +128,32 @@ class UpcomingWidget(private val viewModel: UpcomingWidgetViewModel) : GlanceApp
     }
 
     @Composable
-    private fun Header(state: UpcomingWidgetUiState, compact: Boolean) {
+    private fun AddTaskButton() {
         Row(
-            modifier = GlanceModifier.fillMaxWidth().padding(start = 4.dp),
+            modifier = GlanceModifier
+                .fillMaxWidth()
+                .height(AddButtonHeight)
+                .cornerRadius(AddButtonHeight / 2)
+                .background(GlanceTheme.colors.primary)
+                .clickable(actionStartActivity<AddTaskActivity>()),
+            horizontalAlignment = Alignment.CenterHorizontally,
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Column(
-                modifier = GlanceModifier
-                    .defaultWeight()
-                    .clickable(actionStartActivity<MainActivity>())
-            ) {
-                Text(
-                    text = "Upcoming",
-                    style = TextStyle(
-                        fontSize = if (compact) 16.sp else 18.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = GlanceTheme.colors.onSurface
-                    ),
-                    maxLines = 1
-                )
-                if (!compact && state.todayStart > 0L) {
-                    Text(
-                        text = formatHeaderDate(state.todayStart),
-                        style = TextStyle(
-                            fontSize = 12.sp,
-                            color = GlanceTheme.colors.onSurfaceVariant
-                        ),
-                        maxLines = 1
-                    )
-                }
-            }
-
-            CircleIconButton(
-                imageProvider = ImageProvider(R.drawable.baseline_add_24),
-                contentDescription = "Add task",
-                onClick = actionStartActivity<AddTaskActivity>(),
-                backgroundColor = GlanceTheme.colors.primary,
-                contentColor = GlanceTheme.colors.onPrimary
+            Image(
+                provider = ImageProvider(R.drawable.baseline_add_24),
+                contentDescription = null,
+                colorFilter = ColorFilter.tint(GlanceTheme.colors.onPrimary),
+                modifier = GlanceModifier.size(20.dp)
+            )
+            Text(
+                text = "Add Task",
+                style = TextStyle(
+                    fontSize = 14.sp,
+                    fontWeight = FontWeight.Medium,
+                    color = GlanceTheme.colors.onPrimary
+                ),
+                maxLines = 1,
+                modifier = GlanceModifier.padding(start = 6.dp)
             )
         }
     }
@@ -172,6 +161,11 @@ class UpcomingWidget(private val viewModel: UpcomingWidgetViewModel) : GlanceApp
     @Composable
     private fun TaskList(state: UpcomingWidgetUiState, compact: Boolean) {
         LazyColumn(modifier = GlanceModifier.fillMaxSize()) {
+            // First list item rather than a fixed header, so it scrolls away with the tasks.
+            item {
+                AddTaskButton()
+            }
+
             if (state.overdue.isNotEmpty()) {
                 item {
                     SectionHeader(
@@ -223,7 +217,8 @@ class UpcomingWidget(private val viewModel: UpcomingWidgetViewModel) : GlanceApp
         Row(
             modifier = GlanceModifier
                 .fillMaxWidth()
-                .padding(start = 4.dp, end = 4.dp, top = 10.dp, bottom = 6.dp),
+                .padding(start = 4.dp, end = 4.dp, top = 10.dp, bottom = 6.dp)
+                .clickable(actionStartActivity<MainActivity>()),
             verticalAlignment = Alignment.CenterVertically
         ) {
             Text(
@@ -378,11 +373,6 @@ class UpcomingWidget(private val viewModel: UpcomingWidgetViewModel) : GlanceApp
                 maxLines = 1
             )
         }
-    }
-
-    private companion object {
-        fun formatHeaderDate(millis: Long): String =
-            SimpleDateFormat("EEEE, MMM d", Locale.getDefault()).format(java.util.Date(millis))
     }
 }
 
