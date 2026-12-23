@@ -39,7 +39,8 @@ private data class PresetPhrase(val label: String, val input: String)
 private val PresetPhrases = listOf(
     PresetPhrase("Morning Keyword", "Gym tomorrow morning"),
     PresetPhrase("Date & Ambiguous Hour", "Doctor 04/05 at 8"),
-    PresetPhrase("24-Hour & Recurrence", "Meeting every Tuesday at 17:00")
+    PresetPhrase("24-Hour & Recurrence", "Meeting every Tuesday at 17:00"),
+    PresetPhrase("Passed Date", "Rent on the 1st at 9am")
 )
 
 private data class CombinedSettings(
@@ -83,6 +84,7 @@ class ParserSettingsViewModel(
                         dateFormatMode = settings.dateFormatMode,
                         is24HourResolved = settings.resolvedFormat.use24Hour,
                         isEuropeanDateResolved = settings.resolvedFormat.useEuropeanDate,
+                        preferFuture = settings.config.preferFuture,
                         comparisonDiffs = diffs
                     )
                 }
@@ -135,6 +137,12 @@ class ParserSettingsViewModel(
     fun setDateFormatMode(mode: DateFormatMode) {
         viewModelScope.launch {
             preferenceRepository.setDateFormatMode(mode)
+        }
+    }
+
+    fun setPreferFuture(enabled: Boolean) {
+        viewModelScope.launch {
+            preferenceRepository.setPreferFuture(enabled)
         }
     }
 
@@ -236,6 +244,7 @@ class ParserSettingsViewModel(
         val dateFormatMode: DateFormatMode = DateFormatMode.SYSTEM,
         val is24HourResolved: Boolean = false,
         val isEuropeanDateResolved: Boolean = false,
+        val preferFuture: Boolean = true,
         val comparisonDiffs: List<ComparisonDiffItem> = emptyList()
     )
 }

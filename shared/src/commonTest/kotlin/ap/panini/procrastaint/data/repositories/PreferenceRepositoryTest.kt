@@ -137,4 +137,16 @@ class PreferenceRepositoryTest {
         assertFalse(config.use24)
         assertFalse(config.useEuropeanDate)
     }
+
+    @Test
+    fun testPreferFutureDefaultsToTrueAndResets() = runBlocking {
+        val repo = createTestRepository()
+        assertTrue(repo.getKwhenConfig().first().preferFuture)
+
+        repo.setPreferFuture(false)
+        assertFalse(repo.getKwhenConfig().first().preferFuture)
+
+        repo.resetKwhenConfigToDefaults()
+        assertTrue(repo.getKwhenConfig().first().preferFuture)
+    }
 }

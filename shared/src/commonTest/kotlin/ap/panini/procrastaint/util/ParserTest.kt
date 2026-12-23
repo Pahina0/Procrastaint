@@ -1,7 +1,9 @@
 package ap.panini.procrastaint.util
 
+import ap.panini.kwhen.configs.ENConfig
 import ap.panini.procrastaint.data.repositories.occurrences
 import kotlinx.datetime.LocalDateTime
+import kotlinx.datetime.TimeZone
 import kotlinx.datetime.TimeZoneContext
 import kotlinx.datetime.TransitionHandler
 import kotlinx.datetime.toInstant
@@ -43,6 +45,32 @@ class ParserTest {
         clock.time += 3.days
 
         assertEquals(at(2025, 6, 15, 17), parseTime("Gym tomorrow at 5pm").startTimes.single().local())
+    }
+
+    @Test
+    fun passedDatesMoveToTheNextOccurrence() {
+        assertEquals(at(2025, 7, 3, 9), parseTime("Rent on the 3rd at 9am").startTimes.single().local())
+        assertEquals(at(2025, 6, 12, 7), parseTime("Run at 7am").startTimes.single().local())
+        // said relative to now, so it stays
+        assertEquals(at(2025, 6, 10, 9), parseTime("Run yesterday at 9am").startTimes.single().local())
+    }
+
+    @Test
+    fun changingTimeZoneKeepsTheOtherSettings() {
+        val config = ENConfig(
+            morning = 5,
+            afternoon = 13,
+            evening = 17,
+            night = 22,
+            use24 = true,
+            useEuropeanDate = true,
+            timeZone = TimeZone.UTC,
+            preferFuture = true
+        )
+        val moved = config.withTimeZone(TimeZoneContext.System.get("Asia/Tokyo"))
+
+        assertEquals(TimeZoneContext.System.get("Asia/Tokyo"), moved.timeZone)
+        assertEquals(config, moved.withTimeZone(TimeZone.UTC))
     }
 
     @Test
@@ -131,7 +159,8 @@ class ParserTest {
         assertEquals("Write a task", title("Write a task at 8 everyday starting on friday for 3 months"))
         assertEquals("Start cooking", title("Start cooking at 11am for 5 weeks every tuesday"))
         assertEquals("Prepare for a party", title("Prepare for a party in a week"))
-        assertEquals(at(2025, 6, 8, 21), parseTime("Meditate jun 8th 9pm").startTimes.single().local())
+        // 8 June has passed, so it is next year's
+        assertEquals(at(2026, 6, 8, 21), parseTime("Meditate jun 8th 9pm").startTimes.single().local())
 
         val jog = parseTime("Go on a jog every mon, thurs, sun at 6am")
         assertEquals(Time.WEEK, jog.repeatTag)

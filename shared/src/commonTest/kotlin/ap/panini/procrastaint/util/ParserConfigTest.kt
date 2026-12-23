@@ -15,6 +15,7 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
+import kotlin.time.Clock
 import kotlin.time.Instant
 import kotlin.uuid.ExperimentalUuidApi
 import kotlin.uuid.Uuid
@@ -35,9 +36,9 @@ class ParserConfigTest {
     }
 
     private suspend fun waitForCondition(timeoutMs: Long = 3000, condition: () -> Boolean) {
-        val start = kotlin.time.Clock.System.now().toEpochMilliseconds()
+        val start = Clock.System.now().toEpochMilliseconds()
         while (!condition()) {
-            if (kotlin.time.Clock.System.now().toEpochMilliseconds() - start > timeoutMs) {
+            if (Clock.System.now().toEpochMilliseconds() - start > timeoutMs) {
                 error("Condition not met within $timeoutMs ms")
             }
             delay(20)
@@ -164,5 +165,26 @@ class ParserConfigTest {
         val localTime12 = Instant.fromEpochMilliseconds(startTime12)
             .toLocalDateTime(TimeZoneContext.System.currentTimeZone())
         assertEquals(20, localTime12.hour)
+    }
+
+    @Test
+    fun testPreferFuturePropagatesToParser() = runBlocking {
+        val repo = createTestRepository()
+        // 11 June 2025, so 8 June has passed
+        val clock = object : Clock {
+            override fun now() = Instant.parse("2025-06-11T12:00:00Z")
+        }
+        val parser = Parser(preferenceRepository = repo, clock = clock)
+
+        fun parsedYear() = Instant.fromEpochMilliseconds(
+            parser.parse("Meditate jun 8th 9pm").times.first().startTimes.single()
+        ).toLocalDateTime(TimeZoneContext.System.currentTimeZone()).year
+
+        assertTrue(parser.cachedConfig.preferFuture)
+        assertEquals(2026, parsedYear())
+
+        repo.setPreferFuture(false)
+        waitForCondition { !parser.cachedConfig.preferFuture }
+        assertEquals(2025, parsedYear())
     }
 }

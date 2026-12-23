@@ -75,7 +75,8 @@ class ENConfig(
     val use24: Boolean = false,       // Default: false - read bare hours as 24-hour times
     val useEuropeanDate: Boolean = false, // Default: false - DD/MM/YYYY vs MM/DD/YYYY
     timeZone: TimeZone = TimeZoneContext.System.currentTimeZone(),
-) : Config(timeZone)
+    preferFuture: Boolean = false,    // Default: false - move passed dates to their next occurrence (the app passes true)
+) : Config(timeZone, preferFuture)
 ```
 
 It is not a data class, so there is no `copy()`; use `ENConfig.withTimeZone()` from `Parser.kt`. Always pass the hours by name. The moment that relative words resolve against is not part of the config: pass it as `TimeParser.parse(input, now)`.
@@ -104,6 +105,7 @@ Allow users to customize the KWhen parser settings from the app's Settings inter
 | `kwhen_night_hour` | `Int` | `20` (8:00 PM) | Hour of the day representing "night" (0–23) |
 | `kwhen_use_24` | `Boolean` | `false` | Whether to prefer 24-hour notation for ambiguous times |
 | `kwhen_use_european_date`| `Boolean` | `false` | When true, numeric dates parse as `DD/MM/YYYY`; otherwise `MM/DD/YYYY` |
+| `kwhen_prefer_future` | `Boolean` | `true` | When true, a date or time that has already passed moves to its next occurrence |
 
 ---
 
@@ -151,6 +153,7 @@ flowchart TD
   const val KWHEN_NIGHT_HOUR = "kwhen_night_hour"
   const val KWHEN_USE_24 = "kwhen_use_24"
   const val KWHEN_USE_EUROPEAN_DATE = "kwhen_use_european_date"
+  const val KWHEN_PREFER_FUTURE = "kwhen_prefer_future"
   ```
 * Provide reactive flow of configuration:
   ```kotlin
@@ -164,6 +167,7 @@ flowchart TD
   * `setNightHour(hour: Int)`
   * `setUse24Hour(use24: Boolean)`
   * `setUseEuropeanDate(useEuropean: Boolean)`
+  * `setPreferFuture(preferFuture: Boolean)`
   * `resetKwhenConfigToDefaults()`
 
 #### 2. Parsing Engine Update ([`Parser.kt`](file:///Users/pahina/Documents/Procrastaint/shared/src/commonMain/kotlin/ap/panini/procrastaint/util/Parser.kt))
@@ -199,11 +203,12 @@ flowchart TD
   * **Date & Formatting Switches:**
     * **European Date Format (`DD/MM/YYYY`)**: Switch toggle with explanatory subtext (`"e.g. 03/04 resolves to April 3rd instead of March 4th"`).
     * **24-Hour Time Format**: Switch toggle (`"Assume 24-hour format for ambiguous clock numbers"`).
+    * **Prefer future dates**: Switch toggle, on by default.
   * **Interactive Live Preview / Test Sandbox:**
     * A small card containing an editable text field (seeded with sample phrases like `"Do laundry tomorrow morning"`, `"Doctor visit 04/05 at 4"`) and real-time badges showing the parsed outcome.
     * Allows the user to verify immediately how changes in settings affect parse results.
   * **Reset to Defaults Action:**
-    * Button or App Bar menu item to restore initial settings (`9`, `15`, `18`, `20`, `false`, `false`).
+    * Button or App Bar menu item to restore initial settings (`9`, `15`, `18`, `20`, `false`, `false`, `true`).
 
 ---
 

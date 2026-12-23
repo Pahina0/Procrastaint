@@ -33,8 +33,11 @@ class Parser(
     coroutineScope: CoroutineScope = CoroutineScope(Dispatchers.Default + SupervisorJob()),
     private val clock: Clock = Clock.System
 ) {
+    /** Starts with the app's defaults, which are used until the preferences load or when there are none (iOS). */
     @Volatile
-    internal var cachedConfig: ENConfig = ENConfig()
+    internal var cachedConfig: ENConfig = ENConfig(
+        preferFuture = PreferenceRepository.boolPreference[PreferenceRepository.KWHEN_PREFER_FUTURE]!!
+    )
         private set
 
     /** Kept between calls because KWhen compiles its patterns once per config. */
@@ -153,6 +156,7 @@ fun ENConfig.withTimeZone(timeZone: TimeZone): ENConfig =
             night = night,
             use24 = use24,
             useEuropeanDate = useEuropeanDate,
-            timeZone = timeZone
+            timeZone = timeZone,
+            preferFuture = preferFuture
         )
     }
