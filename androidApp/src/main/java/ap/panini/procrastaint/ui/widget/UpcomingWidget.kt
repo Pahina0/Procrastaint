@@ -129,20 +129,31 @@ class UpcomingWidget(private val viewModel: UpcomingWidgetViewModel) : GlanceApp
 
     @Composable
     private fun AddTaskButton() {
-        Box(
+        Row(
             modifier = GlanceModifier
                 .fillMaxWidth()
                 .height(AddButtonHeight)
                 .cornerRadius(AddButtonHeight / 2)
                 .background(GlanceTheme.colors.primary)
                 .clickable(actionStartActivity<AddTaskActivity>()),
-            contentAlignment = Alignment.Center
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalAlignment = Alignment.CenterVertically
         ) {
             Image(
                 provider = ImageProvider(R.drawable.baseline_add_24),
-                contentDescription = "Add task",
+                contentDescription = null,
                 colorFilter = ColorFilter.tint(GlanceTheme.colors.onPrimary),
-                modifier = GlanceModifier.size(24.dp)
+                modifier = GlanceModifier.size(20.dp)
+            )
+            Text(
+                text = "Add Task",
+                style = TextStyle(
+                    fontSize = 14.sp,
+                    fontWeight = FontWeight.Medium,
+                    color = GlanceTheme.colors.onPrimary
+                ),
+                maxLines = 1,
+                modifier = GlanceModifier.padding(start = 6.dp)
             )
         }
     }

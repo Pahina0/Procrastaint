@@ -8,7 +8,7 @@
     <string name="add_button_widget_description">Upcoming and missed tasks at a glance</string>
 
     <!-- Sample content for the widget picker preview -->
-    <string name="widget_preview_add">Add task</string>
+    <string name="widget_preview_add">Add Task</string>
     <string name="widget_preview_today">Today</string>
     <string name="widget_preview_tomorrow">Tomorrow</string>
     <string name="widget_preview_task_gym">Gym</string>

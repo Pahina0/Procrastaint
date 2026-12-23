@@ -12,19 +12,30 @@
     android:padding="10dp">
 
     <!-- Add button -->
-    <FrameLayout
+    <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="32dp"
-        android:background="@drawable/widget_preview_add_button">
+        android:background="@drawable/widget_preview_add_button"
+        android:gravity="center"
+        android:orientation="horizontal">
 
         <ImageView
-            android:layout_width="20dp"
-            android:layout_height="20dp"
-            android:layout_gravity="center"
-            android:contentDescription="@string/widget_preview_add"
+            android:layout_width="18dp"
+            android:layout_height="18dp"
+            android:contentDescription="@null"
             android:src="@drawable/baseline_add_24"
             android:tint="@color/widget_preview_on_primary" />
-    </FrameLayout>
+
+        <TextView
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginStart="6dp"
+            android:fontFamily="sans-serif-medium"
+            android:maxLines="1"
+            android:text="@string/widget_preview_add"
+            android:textColor="@color/widget_preview_on_primary"
+            android:textSize="13sp" />
+    </LinearLayout>
 
     <!-- Today -->
     <LinearLayout
